@@ -1,7 +1,7 @@
 {
   "headers": [
     {
-      "source": "/(index.html|sw.js|app.js|api.js|parser.js|styles.css)",
+      "source": "/(index.html|sw.js|app.js|api.js|parser.js|character.js|styles.css|manifest.json)",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
       ]
