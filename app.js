@@ -1102,10 +1102,6 @@
     document.getElementById('connectUrlInput').value = cfg.url || '';
     document.getElementById('connectPinInput').value = cfg.pin || '';
     document.getElementById('shareLinkWrap').style.display = cfg.url ? 'block' : 'none';
-    const pinPrev = document.getElementById('webhookPinPreview');
-    if (pinPrev) pinPrev.textContent = cfg.pin ? '설정한 PIN 입력' : '(미설정 시 비움)';
-    const testRes = document.getElementById('webhookTestResult');
-    if (testRes) testRes.style.display = 'none';
     openModal('connectModal');
   }
 
@@ -1647,88 +1643,6 @@
         prompt('아래 링크를 복사해 다른 기기에서 여세요:', link);
       }
     });
-
-    function copyTextSafe(text, successMsg) {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () { showToast(successMsg); });
-      } else {
-        prompt('아래 내용을 복사하세요:', text);
-      }
-    }
-
-    const copyWebhookUrlBtn = document.getElementById('copyWebhookUrlBtn');
-    if (copyWebhookUrlBtn) {
-      copyWebhookUrlBtn.addEventListener('click', function () {
-        const cfg = JoonAPI.getConfig();
-        const url = (document.getElementById('connectUrlInput').value || '').trim() || cfg.url;
-        if (!url) {
-          showToast('먼저 위에 Google Apps Script 웹 앱 URL을 입력해 주세요.', true);
-          return;
-        }
-        copyTextSafe(url, '웹훅 URL이 복사되었습니다.');
-      });
-    }
-
-    const copyWebhookJsonBtn = document.getElementById('copyWebhookJsonBtn');
-    if (copyWebhookJsonBtn) {
-      copyWebhookJsonBtn.addEventListener('click', function () {
-        const cfg = JoonAPI.getConfig();
-        const pin = (document.getElementById('connectPinInput').value || '').trim() || cfg.pin || '';
-        const template = JSON.stringify({
-          action: 'ingestNotification',
-          pin: pin,
-          app: '{not_app_name}',
-          title: '{not_title}',
-          text: '{notification}',
-          autoSyncBalance: true
-        });
-        copyTextSafe(template, 'MacroDroid / Tasker JSON 본문이 복사되었습니다.');
-      });
-    }
-
-    const runWebhookTestBtn = document.getElementById('runWebhookTestBtn');
-    if (runWebhookTestBtn) {
-      runWebhookTestBtn.addEventListener('click', function () {
-        const text = (document.getElementById('webhookTestInput').value || '').trim();
-        const resBox = document.getElementById('webhookTestResult');
-        if (!text) { showToast('테스트할 알림 문구를 입력해 주세요.', true); return; }
-        runWebhookTestBtn.disabled = true;
-        runWebhookTestBtn.textContent = '분석 중...';
-        JoonAPI.invoke('ingestNotification', [{
-          app: '안드로이드 테스트',
-          title: '',
-          text: text,
-          autoSyncBalance: true,
-          dryRun: true
-        }]).then(function (res) {
-          resBox.style.display = 'block';
-          if (res && res.skipped) {
-            resBox.innerHTML = '<strong>자동 제외됨</strong> · ' + esc(res.reason || '거래 알림이 아닙니다.');
-            return;
-          }
-          const rec = res && res.parsed;
-          if (!rec) {
-            resBox.innerHTML = '<strong>결과 없음</strong> · 파싱된 항목이 없습니다.';
-            return;
-          }
-          const accLine = rec.accountSync
-            ? (rec.accountSync.mode === 'exact_balance'
-              ? '계좌 자동 동기화: <strong>' + esc(rec.accountSync.accountName) + '</strong> → 잔액 ' + fmtWon(rec.accountSync.exactBalance)
-              : '계좌 자동 동기화: <strong>' + esc(rec.accountSync.accountName) + '</strong> (차감/증가)')
-            : '계좌 잔액 변동 없음 (카드 실적·지출만 기록)';
-          resBox.innerHTML =
-            '<strong>' + esc(rec.item) + '</strong> · ' + fmtWon(rec.amount) + '<br>' +
-            esc(rec.date) + ' · ' + esc(rec.category) + ' · ' + esc(rec.paymentMethod) + '<br>' +
-            accLine;
-        }).catch(function (err) {
-          resBox.style.display = 'block';
-          resBox.innerHTML = '<strong>테스트 실패</strong> · ' + esc(err.message || err);
-        }).finally(function () {
-          runWebhookTestBtn.disabled = false;
-          runWebhookTestBtn.textContent = '파싱 결과 확인';
-        });
-      });
-    }
 
     document.getElementById('pinForm').addEventListener('submit', function (e) {
       e.preventDefault();

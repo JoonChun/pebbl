@@ -29,23 +29,5 @@ GitHub에 코드를 push하면 **GitHub Pages** 또는 **Vercel**로 자동 배�
    - **[연결 설정 → 다른 기기 빠른 연결 링크 복사]** → 카카오톡 `나에게 보내기` → 폰/태블릿에서 열면 자동 연결
    - 모바일 브라우저에서 **홈 화면에 추가**하면 앱처럼 실행됩니다.
 
-## 안드로이드 알림 자동 기록 (MacroDroid · 무료)
-카드 승인 알림이나 은행 입출금 푸시가 올 때 앱을 열지 않아도 Google Sheets에 자동 기록되며, 알림에 **잔액**이 포함된 경우 계좌 잔액까지 자동으로 맞춰집니다.
-
-1. `gas/Code.gs` 최신 버전을 Apps Script에 붙여넣고 **웹 앱 재배포**(새 버전)합니다.
-2. 안드로이드에서 **MacroDroid** 설치 → **알림 접근 권한** 허용
-3. **트리거**: `기기 이벤트 → 알림 수신` → 카드사·은행·메시지 앱 선택
-4. **동작**: `웹 상호작용 → HTTP 요청`
-   - 요청 방식: `POST`
-   - URL: 내 Google Apps Script `/exec` 주소
-   - **HTTP 파라미터(Form)** 탭에 아래 6개 추가:
-     - `action` = `ingestNotification`
-     - `pin` = *(설정한 개인 PIN, 없으면 생략)*
-     - `app` = `{not_app_name}`
-     - `title` = `{not_title}`
-     - `text` = `{notification}`
-     - `autoSyncBalance` = `true`
-5. 광고·인증번호·승인취소 알림과 10분 내 중복 알림(문자+푸시 동시 수신)은 서버에서 자동으로 걸러집니다.
-
 ## 커스텀 캐릭터 / 3D 모델 확장
 `character.js`의 `window.ChagokCharacter.registerRenderer(type, renderFn)`을 통해 추후 개인별 3D 모델(`.glb` / Three.js / `<model-viewer>` / Lottie)을 `happy`, `steady`, `warn`, `danger` 4가지 재정 상태 클립에 바로 연결할 수 있습니다.
