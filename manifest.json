@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "차곡 · 자산 & 예산 트래커",
-  "short_name": "차곡",
+  "name": "피블 · 자산 & 예산 트래커",
+  "short_name": "피블",
   "description": "Google Sheets 기반 실시간 개인 자산·예산·카드실적·ISA 트래커",
   "start_url": "./",
   "scope": "./",

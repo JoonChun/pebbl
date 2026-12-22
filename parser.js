@@ -1,5 +1,5 @@
 /**
- * 차곡 (Chagok) Smart Korean Parser
+ * 피블 (pebbl) Smart Korean Parser
  * 1) parseNaturalLine(text, todayStr) -> 1줄 자연어 빠른 입력 ("어제 스타벅스 4.5천 삼성")
  * 2) parseBulkSmsAndStatement(rawText, todayStr, existingItems) -> 문자·명세서 대량 복붙 자동 분석
  *    - 결제수단 자동 감지 (현대 4318 / 삼성 3278 / 우리 K-패스 / 체크 / 계좌이체)

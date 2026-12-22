@@ -1,18 +1,18 @@
-# 차곡 (Chagok)
+# 피블 (pebbl)
 
 Google Sheets(`GOOGLEFINANCE` 실시간 ETF 시세 & 자산 트래커)를 백엔드로 사용하는 **실시간 다중 기기 동기화 PWA 가계부·자산 트래커**입니다.
 
 GitHub에 코드를 push하면 **GitHub Pages** 또는 **Vercel**로 자동 배포되어 폰·태블릿·PC 어디서든 즉시 최신 버전을 사용할 수 있습니다.
 
 ## 주요 기능
-- **재정 상태 연동 캐릭터 스테이지**: 부채·주간 예산 상태(`happy / steady / warn / danger`)에 따라 캐릭터 표정과 자세가 자동 반응하며, 개인별 이미지·추후 3D 모델(GLB/Spline)로 교체할 수 있는 확장형 `ChagokCharacter` 슬롯 제공
+- **재정 상태 연동 캐릭터 스테이지**: 부채·주간 예산 상태(`happy / steady / warn / danger`)에 따라 캐릭터 표정과 자세가 자동 반응하며, 개인별 이미지·추후 3D 모델(GLB/Spline)로 교체할 수 있는 확장형 `PebblCharacter` 슬롯 제공
 - **한 줄 자연어 빠른 입력**: `"어제 커피 4.5천 삼성"`처럼 입력하면 날짜·금액·항목·결제수단 자동 채움
 - **문자·명세서 대량 복붙**: 카드 승인 문자·알림·CSV를 여러 줄 붙여넣으면 결제수단·입금/지출·취소·중복까지 자동 분석 후 일괄 저장
 - **월간 소비 달력 & 무지출 챌린지**: 일별 소비 히트맵 + 무지출 데이 카운트
 - **고정지출 1탭 & 일괄 반영**: 매월 고정비를 버튼 한 번으로 시트에 반영
 - **맞춤 예산·실적 엔진**: 주간 체크카드 예산(요일별 분포 + 하루 권장액), 카드별 30만 원 실적(자동납부 중복 제외), 리볼빙 완납 예측, CMA 비상금, ISA 실시간 ETF 도넛 차트, 월급날 이체 체크리스트
 - **재배포 없는 규칙 설정 & PIN 보안**: 예산/월급일/자동납부/프리셋/개인 PIN을 앱 내에서 바로 수정
-- **라이트·다크 모드 + PWA 홈 화면 설치 + CSV 내보내기**
+- **시스템 다크·라이트 테마 자동 추종 + PWA 홈 화면 설치 + CSV 내보내기**
 
 ## 최초 1회 연결 가이드 (3분)
 1. **Google Apps Script 배포 (딱 1회)**
@@ -30,4 +30,4 @@ GitHub에 코드를 push하면 **GitHub Pages** 또는 **Vercel**로 자동 배�
    - 모바일 브라우저에서 **홈 화면에 추가**하면 앱처럼 실행됩니다.
 
 ## 커스텀 캐릭터 / 3D 모델 확장
-`character.js`의 `window.ChagokCharacter.registerRenderer(type, renderFn)`을 통해 추후 개인별 3D 모델(`.glb` / Three.js / `<model-viewer>` / Lottie)을 `happy`, `steady`, `warn`, `danger` 4가지 재정 상태 클립에 바로 연결할 수 있습니다.
+`character.js`의 `window.PebblCharacter.registerRenderer(type, renderFn)`을 통해 추후 개인별 3D 모델(`.glb` / Three.js / `<model-viewer>` / Lottie)을 `happy`, `steady`, `warn`, `danger` 4가지 재정 상태 클립에 바로 연결할 수 있습니다.

@@ -1,5 +1,5 @@
 /**
- * Chagok (차곡) 3D-Styled Financial-State Character Engine
+ * pebbl (피블) 3D-Styled Financial-State Character Engine
  *
  * Renders a frameless, borderless 3D-shaded companion directly on the open canvas
  * with soft ambient + contact floor shadows and reacts to 4 financial states:
@@ -12,12 +12,13 @@
  *   - Setting a .glb URL automatically mounts a transparent <model-viewer> stage
  *     with soft floor shadows and state animation-name binding.
  *   - Or register a custom renderer:
- *     window.ChagokCharacter.registerRenderer('model3d', function (el, state, cfg) { ... });
+ *     window.PebblCharacter.registerRenderer('model3d', function (el, state, cfg) { ... });
  */
 (function (global) {
   'use strict';
 
-  const STORAGE_KEY = 'chagok_character_config_v1';
+  const STORAGE_KEY = 'pebbl_character_config_v1';
+  const LEGACY_STORAGE_KEY = 'chagok_character_config_v1';
   let uidCounter = 0;
   let modelViewerLoading = false;
 
@@ -66,7 +67,7 @@
   };
 
   const PRESETS = [
-    { id: 'pebble', name: '차곡 페블 3D', desc: '매트 세라믹 3D 조약돌 캐릭터' },
+    { id: 'pebble', name: '피블 3D', desc: '매트 세라믹 3D 조약돌 캐릭터' },
     { id: 'sprout', name: '새싹 화분 3D', desc: '재정 상태에 따라 자라는 3D 새싹' },
     { id: 'pixel',  name: '복셀 버디 3D', desc: '입체 복셀 스타일 캐릭터' },
     { id: 'custom', name: '내 캐릭터 · 3D', desc: '개인 이미지 또는 3D .glb 모델' }
@@ -81,7 +82,7 @@
   function getConfig() {
     const base = cloneDefaults();
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
       if (!raw) return base;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') return base;
@@ -482,7 +483,7 @@
     containerEl.innerHTML = renderPebble3D(state, size);
   }
 
-  global.ChagokCharacter = {
+  const api = {
     PRESETS: PRESETS,
     STATE_META: STATE_META,
     getConfig: getConfig,
@@ -491,4 +492,6 @@
     registerRenderer: registerRenderer,
     render: render
   };
+  global.PebblCharacter = api;
+  global.ChagokCharacter = api;
 })(window);

@@ -1,5 +1,5 @@
 /**
- * 차곡 (Chagok) - Google Sheets 기반 개인 자산·예산·ISA JSON API (Google Apps Script)
+ * 피블 (pebbl) - Google Sheets 기반 개인 자산·예산·ISA JSON API (Google Apps Script)
  *
  * 대상 스프레드시트: 내 ETF 실시간 시세 & 자산 트래커
  * Spreadsheet ID: 1DXfEIlzk2hSzhuLFxCIC71CeplWp9WOeRHvM7ztYyT4
@@ -22,7 +22,7 @@ const SHEET_EXPENSE = '월별 지출·변동 기록';
 const SHEET_PAYDAY = '월급날 분배 요약';
 
 // 기존 저장된 설정·PIN과 호환을 유지하기 위해 내부 프로퍼티 키는 그대로 보존합니다.
-const CACHE_KEY = 'chagok_dashboard_v4';
+const CACHE_KEY = 'pebbl_dashboard_v4';
 const CACHE_TTL_SEC = 180;
 const SETTINGS_KEY = 'joonmoney_settings_v4';
 const PIN_KEY = 'joonmoney_api_pin_v4';
@@ -78,7 +78,7 @@ function doGet(e) {
   if (action === 'health') {
     return jsonOut_({
       ok: true,
-      app: 'chagok-api',
+      app: 'pebbl-api',
       version: 4,
       pinRequired: !!getSavedPin_()
     });
@@ -97,16 +97,16 @@ function doGet(e) {
   // GAS 단독 호스팅 호환 (Index.html이 함께 있을 때)
   try {
     return HtmlService.createHtmlOutputFromFile('Index')
-      .setTitle('차곡')
+      .setTitle('피블')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover')
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   } catch (noHtmlErr) {
     return jsonOut_({
       ok: true,
-      app: 'chagok-api',
+      app: 'pebbl-api',
       version: 4,
       pinRequired: !!getSavedPin_(),
-      message: '차곡 (Chagok) JSON API가 정상 실행 중입니다. 웹앱 연결 설정에 이 URL을 등록하세요.'
+      message: '피블 (pebbl) JSON API가 정상 실행 중입니다. 웹앱 연결 설정에 이 URL을 등록하세요.'
     });
   }
 }
@@ -126,7 +126,7 @@ function doPost(e) {
     if (action === 'health') {
       return jsonOut_({
         ok: true,
-        data: { app: 'chagok-api', version: 4, pinRequired: !!getSavedPin_() }
+        data: { app: 'pebbl-api', version: 4, pinRequired: !!getSavedPin_() }
       });
     }
 

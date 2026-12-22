@@ -1,5 +1,5 @@
 /**
- * 차곡 (Chagok) Application Controller
+ * 피블 (pebbl) Application Controller
  */
 (function () {
   'use strict';
@@ -87,11 +87,11 @@
 
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    if (window.ChagokCharacter) {
+    if (window.PebblCharacter) {
       const vp = document.getElementById('characterViewport');
-      if (vp) ChagokCharacter.render(vp, currentFinancialState, { size: 128 });
+      if (vp) PebblCharacter.render(vp, currentFinancialState, { size: 128 });
       const modalPv = document.getElementById('charModalPreview');
-      if (modalPv && charModalDraft) ChagokCharacter.render(modalPv, 'steady', { size: 112, config: charModalDraft });
+      if (modalPv && charModalDraft) PebblCharacter.render(modalPv, 'steady', { size: 112, config: charModalDraft });
     }
   }
 
@@ -313,11 +313,11 @@
     }
 
     currentFinancialState = stateKey;
-    const charCfg = window.ChagokCharacter ? ChagokCharacter.getConfig() : null;
+    const charCfg = window.PebblCharacter ? PebblCharacter.getConfig() : null;
     tag.textContent = (charCfg && charCfg.name) ? (charCfg.name + ' · ' + stateLabel) : stateLabel;
 
-    if (window.ChagokCharacter && viewport) {
-      ChagokCharacter.render(viewport, stateKey, { size: 128, config: charCfg });
+    if (window.PebblCharacter && viewport) {
+      PebblCharacter.render(viewport, stateKey, { size: 128, config: charCfg });
     }
   }
 
@@ -1143,10 +1143,10 @@
     if (elPresets) elPresets.textContent = presetCnt + '개';
 
     const elChar = document.getElementById('sMenuValChar');
-    if (elChar && window.ChagokCharacter) {
-      const cfg = ChagokCharacter.getConfig();
-      const preset = ChagokCharacter.PRESETS.find(function (p) { return p.id === cfg.preset; });
-      elChar.textContent = preset ? preset.name : '차곡 페블 3D';
+    if (elChar && window.PebblCharacter) {
+      const cfg = PebblCharacter.getConfig();
+      const preset = PebblCharacter.PRESETS.find(function (p) { return p.id === cfg.preset; });
+      elChar.textContent = preset ? preset.name : '피블 3D';
     }
     const elSync = document.getElementById('sMenuValSync');
     if (elSync) {
@@ -1199,10 +1199,10 @@
   /* ---------------- Personal Character Modal ---------------- */
 
   function refreshCharacterModalUi() {
-    if (!window.ChagokCharacter || !charModalDraft) return;
+    if (!window.PebblCharacter || !charModalDraft) return;
     const grid = document.getElementById('charPresetGrid');
     if (grid) {
-      grid.innerHTML = ChagokCharacter.PRESETS.map(function (p) {
+      grid.innerHTML = PebblCharacter.PRESETS.map(function (p) {
         const active = charModalDraft.preset === p.id ? ' active' : '';
         return '<button type="button" class="char-preset-card' + active + '" data-char-preset="' + esc(p.id) + '">' +
           '<span class="char-preset-name">' + esc(p.name) + '</span>' +
@@ -1223,13 +1223,13 @@
 
     const previewEl = document.getElementById('charModalPreview');
     if (previewEl) {
-      ChagokCharacter.render(previewEl, 'steady', { size: 112, config: charModalDraft });
+      PebblCharacter.render(previewEl, 'steady', { size: 112, config: charModalDraft });
     }
   }
 
   function openCharacterModal() {
-    if (!window.ChagokCharacter) return;
-    charModalDraft = JSON.parse(JSON.stringify(ChagokCharacter.getConfig()));
+    if (!window.PebblCharacter) return;
+    charModalDraft = JSON.parse(JSON.stringify(PebblCharacter.getConfig()));
     const nameInput = document.getElementById('charNameInput');
     const urlInput = document.getElementById('charModel3dUrl');
     if (nameInput) nameInput.value = charModalDraft.name || '';
@@ -1317,13 +1317,13 @@
     if (charForm) {
       charForm.addEventListener('submit', function (e) {
         e.preventDefault();
-        if (!window.ChagokCharacter || !charModalDraft) return;
+        if (!window.PebblCharacter || !charModalDraft) return;
         const nameInput = document.getElementById('charNameInput');
         const urlInput = document.getElementById('charModel3dUrl');
         charModalDraft.name = nameInput ? nameInput.value.trim() : '';
         charModalDraft.model3d = charModalDraft.model3d || { url: '', clips: {} };
         charModalDraft.model3d.url = urlInput ? urlInput.value.trim() : '';
-        ChagokCharacter.saveConfig(charModalDraft);
+        PebblCharacter.saveConfig(charModalDraft);
         if (appData) renderCompanionStage(appData);
         closeModal('characterModal');
         showToast('캐릭터 설정을 저장했습니다.');
@@ -1394,7 +1394,7 @@
     document.getElementById('exportCsvBtn').addEventListener('click', function () {
       const items = getSelectedMonthItems();
       if (!items.length) { showToast('내보낼 내역이 없습니다.', true); return; }
-      JoonAPI.exportCsv(items, 'chagok_' + selectedMonth + '.csv');
+      JoonAPI.exportCsv(items, 'pebbl_' + selectedMonth + '.csv');
       showToast(selectedMonth + ' CSV 파일을 다운로드했습니다.');
     });
 
