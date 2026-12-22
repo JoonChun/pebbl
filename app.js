@@ -6,7 +6,6 @@
 
   const LOCAL_CACHE_KEY = 'joonmoney_cache_v4';
   const AUTOPAY_PREF_KEY = 'joonmoney_include_autopay_v4';
-  const THEME_PREF_KEY = 'joonmoney_theme_v4';
   const PAYDAY_CHECK_PREFIX = 'joonmoney_payday_checks_';
   const DONUT_COLORS = ['#385E58', '#3B5F7A', '#8F602B', '#4F7762', '#6B7280', '#27272A'];
 
@@ -84,18 +83,10 @@
     return Number(p[1]) + '월 ' + Number(p[2]) + '일 (' + days[d.getDay()] + ')';
   }
 
-  /* ---------------- Theme (Light / Dark) ---------------- */
+  /* ---------------- Theme (System prefers-color-scheme) ---------------- */
 
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#111315' : '#18181B');
-    const icon = document.getElementById('themeIcon');
-    if (icon) {
-      icon.innerHTML = theme === 'dark'
-        ? '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>'
-        : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
-    }
     if (window.ChagokCharacter) {
       const vp = document.getElementById('characterViewport');
       if (vp) ChagokCharacter.render(vp, currentFinancialState, { size: 128 });
@@ -105,19 +96,15 @@
   }
 
   function initTheme() {
-    let saved = null;
-    try { saved = localStorage.getItem(THEME_PREF_KEY); } catch (e) {}
-    if (!saved) {
-      saved = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    if (!window.matchMedia) {
+      applyTheme('light');
+      return;
     }
-    applyTheme(saved);
-  }
-
-  function toggleTheme() {
-    const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    const next = cur === 'dark' ? 'light' : 'dark';
-    try { localStorage.setItem(THEME_PREF_KEY, next); } catch (e) {}
-    applyTheme(next);
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    applyTheme(mq.matches ? 'dark' : 'light');
+    const onChange = function (e) { applyTheme(e.matches ? 'dark' : 'light'); };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
   }
 
   /* ---------------- UI Chrome Helpers ---------------- */
@@ -1189,7 +1176,6 @@
 
   function bindEvents() {
     document.getElementById('brandHomeBtn').addEventListener('click', function () { switchTab('home'); });
-    document.getElementById('themeToggleBtn').addEventListener('click', toggleTheme);
     document.getElementById('refreshBtn').addEventListener('click', function () { loadData(true); });
     document.getElementById('openSettingsBtn').addEventListener('click', openSettingsModal);
     document.getElementById('syncChip').addEventListener('click', openConnectModal);
