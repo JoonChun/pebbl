@@ -1,7 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="128" fill="#18181B"/>
-  <!-- Three stacked rounded pebbles: pebbl -->
-  <rect x="128" y="314" width="256" height="62" rx="31" fill="#F5F4F0"/>
-  <rect x="156" y="226" width="200" height="62" rx="31" fill="#F5F4F0" opacity="0.86"/>
-  <rect x="192" y="138" width="128" height="62" rx="31" fill="#9CB4AE"/>
+  <rect width="512" height="512" rx="128" fill="#212224"/>
+  <!-- Sculpted organic river pebble + upper-right sage crest: pebbl -->
+  <path d="M126 266 C122 186 192 128 272 140 C346 150 398 214 388 286 C378 358 308 392 230 374 C160 358 130 320 126 266 Z" fill="#F4F1EA"/>
+  <ellipse cx="322" cy="186" rx="52" ry="34" transform="rotate(28 322 186)" fill="#6D948B"/>
 </svg>
