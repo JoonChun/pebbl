@@ -562,12 +562,13 @@
   function buildTxRowHtml(it) {
     const isInc = it.recordType === 'income' || it.isIncome;
     const isSav = it.recordType === 'saving' || it.isSaving;
-    const badgeCls = isInc ? 'pos' : (isSav ? 'save' : (it.category.indexOf('고정비') === 0 ? '' : 'accent'));
     const amtCls = isInc ? 'pos' : (isSav ? 'save' : '');
     const prefix = isInc ? '+' : (isSav ? '' : '-');
-    const memoTxt = it.memo && it.memo !== '-' ? ' · ' + esc(it.memo) : '';
+    const parts = [it.category, it.paymentMethod || ''];
+    if (it.memo && it.memo !== '-') parts.push(it.memo);
+    const metaLine = parts.filter(Boolean).map(esc).join(' · ');
 
-    return '<div class="tx-row" data-edit-row="' + it.rowIndex + '"><div class="tx-main"><div class="tx-title">' + esc(it.item) + '</div><div class="tx-meta"><span class="badge ' + badgeCls + '">' + esc(it.category) + '</span><span>' + esc(it.paymentMethod || '-') + memoTxt + '</span></div></div><div class="tx-right"><div class="tx-amt num ' + amtCls + '">' + prefix + fmtWon(it.amount) + '</div><button type="button" class="tx-del-btn" data-del-row="' + it.rowIndex + '" aria-label="삭제"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg></button></div></div>';
+    return '<div class="tx-row" data-edit-row="' + it.rowIndex + '"><div class="tx-main"><div class="tx-title">' + esc(it.item) + '</div><div class="tx-meta">' + metaLine + '</div></div><div class="tx-right"><div class="tx-amt num ' + amtCls + '">' + prefix + fmtWon(it.amount) + '</div><button type="button" class="tx-del-btn" data-del-row="' + it.rowIndex + '" aria-label="삭제"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg></button></div></div>';
   }
 
   function renderFilteredLedger(monthItems) {
@@ -654,7 +655,7 @@
 
       const bottom = amt > 0
         ? '<span class="cal-day-amt num">-' + fmtCompactWon(amt) + '</span>'
-        : (isPastOrToday ? '<span class="cal-day-zero">무지출</span>' : '<span class="cal-day-amt"></span>');
+        : (isPastOrToday ? '<span class="cal-zero-dot" aria-label="무지출"></span>' : '<span class="cal-day-amt"></span>');
 
       html += '<button type="button" class="cal-cell ' + cls + '" data-cal-date="' + ds + '"><span class="cal-day-num num">' + day + '</span>' + bottom + '</button>';
     }
@@ -677,7 +678,7 @@
     document.getElementById('calQuickAddDayBtn').style.display = 'inline-block';
     document.getElementById('calSelectedDayList').innerHTML = dayItems.length
       ? dayItems.map(buildTxRowHtml).join('')
-      : '<div class="empty-state">이 날은 무지출 데이였어요!</div>';
+      : '<div class="empty-state">이 날은 지출 내역이 없습니다.</div>';
   }
 
   /* ---- Sub-View 3: Category Breakdown ---- */
@@ -708,7 +709,7 @@
       if (!rows.length) return '<div class="empty-state">이번 달 내역이 없습니다.</div>';
       return rows.map(function (r) {
         const pct = total > 0 ? Math.round((r.amount / total) * 100) : 0;
-        return '<div class="cat-bar-row"><div class="cat-bar-top"><span class="cat-bar-name">' + esc(r.name) + '</span><span class="cat-bar-val num">' + fmtWon(r.amount) + ' <span style="color:var(--ink-muted);font-weight:600;font-size:11.5px;">(' + pct + '%)</span></span></div><div class="prog-track" style="height:7px;"><div class="prog-fill ' + fillClass + '" style="width:' + pct + '%"></div></div></div>';
+        return '<div class="cat-bar-row"><div class="cat-bar-top"><span class="cat-bar-name">' + esc(r.name) + '</span><span class="cat-bar-val num">' + fmtWon(r.amount) + ' <span style="color:var(--ink-muted);font-weight:500;font-size:11.5px;">' + pct + '%</span></span></div><div class="prog-track thin"><div class="prog-fill ' + fillClass + '" style="width:' + pct + '%"></div></div></div>';
       }).join('');
     }
 
@@ -743,7 +744,7 @@
 
     el.innerHTML = list.map(function (f) {
       const done = isFixedAppliedInMonth(f, monthItems);
-      return '<div class="fix-row"><div style="flex:1;min-width:0;"><div class="tx-title">' + esc(f.name) + '</div><div class="tx-meta"><span class="badge num">매월 ' + f.day + '일</span><span>' + esc(f.paymentMethod) + '</span></div></div><div style="display:flex;align-items:center;gap:6px;flex-shrink:0;"><div class="tx-amt num">' + fmtWon(f.amount) + '</div><button type="button" class="fix-apply-btn ' + (done ? 'done' : '') + '" data-apply-fix="' + esc(f.id) + '" ' + (done ? 'disabled' : '') + '>' + (done ? '반영됨 ✓' : '반영') + '</button><button type="button" class="tx-del-btn" data-del-fix="' + esc(f.id) + '" aria-label="고정지출 삭제">×</button></div></div>';
+      return '<div class="fix-row"><div style="flex:1;min-width:0;"><div class="tx-title">' + esc(f.name) + '</div><div class="tx-meta num">매월 ' + f.day + '일 · ' + esc(f.paymentMethod) + '</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num">' + fmtWon(f.amount) + '</div><button type="button" class="fix-apply-btn ' + (done ? 'done' : '') + '" data-apply-fix="' + esc(f.id) + '" ' + (done ? 'disabled' : '') + '>' + (done ? '반영됨' : '반영') + '</button><button type="button" class="tx-del-btn" data-del-fix="' + esc(f.id) + '" aria-label="고정지출 삭제">×</button></div></div>';
     }).join('');
   }
 
@@ -790,23 +791,23 @@
     pnlEl.textContent = fmtSignedWon(s.totalProfitLoss);
     pnlEl.className = s.totalProfitLoss >= 0 ? 'pos' : 'neg';
     const rateEl = document.getElementById('isaTotalRate');
-    rateEl.textContent = fmtPct(s.totalReturnRate);
+    rateEl.textContent = '(' + fmtPct(s.totalReturnRate) + ')';
     rateEl.className = s.totalReturnRate >= 0 ? 'pos' : 'neg';
     document.getElementById('isaQtyBadge').textContent = s.totalQty.toLocaleString('ko-KR') + '주';
     document.getElementById('isaNoteText').textContent = s.note || '';
 
     const r = 52, circ = 2 * Math.PI * r;
     let offset = 0;
-    let circles = '<circle cx="70" cy="70" r="' + r + '" fill="none" stroke="var(--bg-recessed)" stroke-width="18"></circle>';
+    let circles = '<circle cx="70" cy="70" r="' + r + '" fill="none" stroke="var(--bg-recessed)" stroke-width="16"></circle>';
     let legend = '';
     etfs.forEach(function (etf, i) {
       const w = Math.max(0, Number(etf.weight || 0));
       const dash = w * circ;
       const col = DONUT_COLORS[i % DONUT_COLORS.length];
       const isHi = highlightedEtfIdx === i;
-      circles += '<circle cx="70" cy="70" r="' + r + '" fill="none" stroke="' + col + '" stroke-width="' + (isHi ? 22 : 18) + '" stroke-dasharray="' + Math.max(0, dash - 1.5).toFixed(2) + ' ' + circ.toFixed(2) + '" stroke-dashoffset="' + (-offset).toFixed(2) + '" transform="rotate(-90 70 70)" data-etf-idx="' + i + '" style="cursor:pointer;"></circle>';
+      circles += '<circle cx="70" cy="70" r="' + r + '" fill="none" stroke="' + col + '" stroke-width="' + (isHi ? 20 : 16) + '" stroke-dasharray="' + Math.max(0, dash - 1.5).toFixed(2) + ' ' + circ.toFixed(2) + '" stroke-dashoffset="' + (-offset).toFixed(2) + '" transform="rotate(-90 70 70)" data-etf-idx="' + i + '" style="cursor:pointer;"></circle>';
       offset += dash;
-      legend += '<div class="donut-legend-row ' + (isHi ? 'active' : '') + '" data-etf-idx="' + i + '"><div style="display:flex;align-items:center;gap:7px;min-width:0;"><span class="legend-dot" style="background:' + col + ';flex-shrink:0;"></span><span style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(etf.name) + '</span></div><span class="num" style="font-weight:800;color:var(--ink-sub);">' + (w * 100).toFixed(1) + '%</span></div>';
+      legend += '<div class="donut-legend-row ' + (isHi ? 'active' : '') + '" data-etf-idx="' + i + '"><div style="display:flex;align-items:center;gap:7px;min-width:0;"><span class="legend-dot" style="background:' + col + ';flex-shrink:0;"></span><span style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(etf.name) + '</span></div><span class="num" style="font-weight:700;color:var(--ink-sub);">' + (w * 100).toFixed(1) + '%</span></div>';
     });
     document.getElementById('isaDonutSvg').innerHTML = circles;
     document.getElementById('isaDonutLegend').innerHTML = legend;
@@ -822,7 +823,18 @@
       const cls = etf.profitLoss >= 0 ? 'pos' : 'neg';
       const wPct = (etf.weight * 100).toFixed(1);
       const col = DONUT_COLORS[i % DONUT_COLORS.length];
-      return '<div class="etf-card ' + (highlightedEtfIdx === i ? 'highlighted' : '') + '"><div class="etf-top"><div><div class="etf-name"><span class="legend-dot" style="background:' + col + ';"></span>' + esc(etf.name) + '</div><div class="etf-sub num">' + esc(etf.ticker) + ' · ' + etf.qty.toLocaleString('ko-KR') + '주 · 비중 ' + wPct + '%</div></div><span class="badge ' + cls + ' num" style="font-size:12px;padding:4px 9px;">' + fmtPct(etf.returnRate) + '</span></div><div class="etf-grid num"><div><div class="etf-k">현재가</div><div class="etf-v">' + fmtWon(etf.currentPrice) + '</div></div><div><div class="etf-k">평균단가</div><div class="etf-v">' + fmtWon(etf.avgPrice) + '</div></div><div><div class="etf-k">평가금액</div><div class="etf-v">' + fmtWon(etf.evalAmount) + '</div></div></div><div class="prog-track" style="height:6px;"><div class="prog-fill" style="width:' + Math.min(100, etf.weight * 100).toFixed(1) + '%;background:' + col + ';"></div></div><div class="prog-meta num"><span class="' + cls + '" style="font-weight:700;">손익 ' + fmtSignedWon(etf.profitLoss) + '</span><span>매입 ' + fmtWon(etf.buyAmount) + '</span></div></div>';
+      return '<div class="etf-row ' + (highlightedEtfIdx === i ? 'highlighted' : '') + '" data-etf-idx="' + i + '">' +
+        '<div class="etf-row-left">' +
+          '<div class="etf-name"><span class="legend-dot" style="background:' + col + ';"></span>' + esc(etf.name) + '</div>' +
+          '<div class="etf-sub num">' + esc(etf.ticker) + ' · ' + etf.qty.toLocaleString('ko-KR') + '주 · 비중 ' + wPct + '%</div>' +
+          '<div class="etf-prices num">현재 ' + fmtWon(etf.currentPrice) + ' · 평단 ' + fmtWon(etf.avgPrice) + '</div>' +
+        '</div>' +
+        '<div class="etf-row-right num">' +
+          '<div class="etf-eval">' + fmtWon(etf.evalAmount) + '</div>' +
+          '<div class="etf-pnl ' + cls + '">' + fmtSignedWon(etf.profitLoss) + ' (' + fmtPct(etf.returnRate) + ')</div>' +
+          '<div class="etf-buy">매입 ' + fmtWon(etf.buyAmount) + '</div>' +
+        '</div>' +
+      '</div>';
     }).join('');
   }
 
@@ -838,7 +850,7 @@
     const cd = data.paydayCountdown || { shortLabel: '-', daysLeft: 0 };
 
     document.getElementById('paydayTitle').textContent = data.payday.title;
-    document.getElementById('paydayTabDday').textContent = cd.daysLeft === 0 ? '오늘 월급날' : cd.shortLabel + ' · D-' + cd.daysLeft;
+    document.getElementById('paydayTabDday').textContent = cd.daysLeft === 0 ? '오늘 월급날' : '월급 ' + cd.shortLabel + ' · D-' + cd.daysLeft;
 
     let checkable = 0, checked = 0;
     document.getElementById('paydayList').innerHTML = (data.payday.items || []).map(function (it, idx) {
@@ -848,7 +860,7 @@
       return '<div class="pay-row ' + (isCk ? 'checked' : '') + '">' + (isSum ? '<div style="flex:1;min-width:0;"><div class="pay-label accent">' + esc(it.label) + '</div>' + (it.note ? '<div class="pay-note">' + esc(it.note) + '</div>' : '') + '</div>' : '<label class="pay-check-wrap"><input type="checkbox" data-pay-idx="' + idx + '" ' + (isCk ? 'checked' : '') + '><div><div class="pay-label">' + esc(it.label) + '</div>' + (it.note ? '<div class="pay-note">' + esc(it.note) + '</div>' : '') + '</div></label>') + '<div class="pay-amt num">' + fmtWon(it.amount) + '<span class="pay-ratio">' + (it.ratio * 100).toFixed(1) + '%</span></div></div>';
     }).join('');
 
-    document.getElementById('paydayChecklistMeta').textContent = checkable ? monthKey + ' 이체 완료 ' + checked + ' / ' + checkable + '건' : '시트 연동 분배 계획';
+    document.getElementById('paydayChecklistMeta').textContent = checkable ? monthKey.replace('-', '.') + ' 이체 완료 ' + checked + ' / ' + checkable + '건' : '시트 연동 분배 계획';
 
     document.getElementById('normalTitle').textContent = data.payday.normalTitle;
     document.getElementById('normalSavingsList').innerHTML = (data.payday.normalSavings || []).map(function (it) {
@@ -858,7 +870,7 @@
 
     document.getElementById('accountEditList').innerHTML = (data.accounts || []).map(function (acc) {
       const cls = acc.isDebt ? 'neg' : (acc.isCma ? 'pos' : '');
-      return '<div class="acc-row" data-acc-row="' + acc.rowIndex + '"><div style="flex:1;min-width:0;"><div class="tx-title">' + esc(acc.name) + '</div><div class="pay-note">' + esc(acc.note || '계좌') + '</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num ' + cls + '">' + fmtWon(acc.amount) + '</div><span class="acc-edit-chip">수정</span></div></div>';
+      return '<div class="acc-row" data-acc-row="' + acc.rowIndex + '"><div style="flex:1;min-width:0;"><div class="tx-title">' + esc(acc.name) + '</div><div class="pay-note">' + esc(acc.note || '계좌') + '</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num ' + cls + '">' + fmtWon(acc.amount) + '</div><span class="acc-chevron" aria-hidden="true">›</span></div></div>';
     }).join('');
   }
 
@@ -1520,6 +1532,7 @@
     }
     document.getElementById('isaDonutSvg').addEventListener('click', handleEtfSelect);
     document.getElementById('isaDonutLegend').addEventListener('click', handleEtfSelect);
+    document.getElementById('etfCardList').addEventListener('click', handleEtfSelect);
 
     document.getElementById('paydayList').addEventListener('change', function (e) {
       const cb = e.target.closest('[data-pay-idx]');

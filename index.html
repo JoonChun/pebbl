@@ -204,7 +204,7 @@
             <button class="month-arrow" id="nextMonthBtn" type="button" aria-label="다음 달">›</button>
           </div>
           <div class="search-box">
-            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="7"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
@@ -212,22 +212,23 @@
           </div>
         </div>
 
-        <div class="grid-3">
-          <div class="kpi-tile" style="padding:11px 10px;">
-            <div class="tile-label" style="margin-bottom:3px;"><span>지출</span></div>
-            <div class="tile-val neg num" id="ledgerSumExp">-</div>
+        <!-- Open Canvas Monthly Summary Strip (replaces 3 boxed KPI tiles) -->
+        <div class="summary-strip" aria-label="월간 요약">
+          <div class="summary-cell">
+            <span class="summary-k">지출</span>
+            <span class="summary-v neg num" id="ledgerSumExp">-</span>
           </div>
-          <div class="kpi-tile" style="padding:11px 10px;">
-            <div class="tile-label" style="margin-bottom:3px;"><span>저축·상환</span></div>
-            <div class="tile-val save num" id="ledgerSumSave">-</div>
+          <div class="summary-cell">
+            <span class="summary-k">저축 · 상환</span>
+            <span class="summary-v save num" id="ledgerSumSave">-</span>
           </div>
-          <div class="kpi-tile" style="padding:11px 10px;">
-            <div class="tile-label" style="margin-bottom:3px;"><span>소득</span></div>
-            <div class="tile-val pos num" id="ledgerSumInc">-</div>
+          <div class="summary-cell">
+            <span class="summary-k">소득</span>
+            <span class="summary-v pos num" id="ledgerSumInc">-</span>
           </div>
         </div>
 
-        <!-- 4 Sub-View Switcher -->
+        <!-- Clean Underlined Sub-View Switcher -->
         <div class="sub-tabs" id="ledgerSubTabs">
           <button type="button" class="sub-tab-btn active" data-sub="list">내역</button>
           <button type="button" class="sub-tab-btn" data-sub="calendar">달력</button>
@@ -237,20 +238,21 @@
 
         <!-- SUB 1: 리스트 + 6개월 추이 -->
         <div class="sub-view active" id="sub-list">
-          <div class="card">
-            <div class="card-head" style="margin-bottom:6px;">
-              <h2 class="card-title">최근 6개월 지출 추이</h2>
-              <span class="tile-meta" style="margin:0;">막대 탭으로 월 이동</span>
+          <div class="home-section">
+            <div class="section-head" style="margin-bottom:6px;">
+              <h2 class="section-title">최근 6개월 지출 추이</h2>
+              <span class="section-meta">막대 탭으로 월 이동</span>
             </div>
             <div class="trend-chart" id="monthlyTrendChart"></div>
           </div>
 
-          <div class="card">
-            <div class="card-head" style="margin-bottom:10px;">
-              <h2 class="card-title">거래 내역 <span class="num" style="color:var(--ink-muted);font-weight:600;" id="ledgerCount">0건</span></h2>
-              <div style="display:flex;gap:6px;align-items:center;">
-                <button type="button" class="mini-add-btn" id="ledgerSmsBtn">문자 복붙</button>
-                <button type="button" class="mini-add-btn" id="exportCsvBtn" style="background:var(--surface-2);color:var(--ink-sub);border-color:var(--border-strong);">CSV</button>
+          <div class="home-section">
+            <div class="section-head" style="margin-bottom:10px;">
+              <h2 class="section-title">거래 내역 <span class="num" style="color:var(--ink-muted);font-weight:600;" id="ledgerCount">0건</span></h2>
+              <div class="inline-action-group">
+                <button type="button" class="inline-action-link" id="ledgerSmsBtn">문자 복붙</button>
+                <span class="hero-sep" aria-hidden="true">·</span>
+                <button type="button" class="inline-action-link muted" id="exportCsvBtn">CSV</button>
               </div>
             </div>
 
@@ -278,10 +280,10 @@
 
         <!-- SUB 2: 달력 히트맵 & 무지출 챌린지 -->
         <div class="sub-view" id="sub-calendar">
-          <div class="card">
-            <div class="card-head">
-              <h2 class="card-title">월간 소비 달력</h2>
-              <span class="badge pos num" id="calZeroSpendBadge">무지출 0일</span>
+          <div class="home-section">
+            <div class="section-head">
+              <h2 class="section-title">월간 소비 달력</h2>
+              <span class="section-meta pos num" id="calZeroSpendBadge">무지출 0일</span>
             </div>
             <div class="cal-weekdays">
               <span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span>
@@ -289,10 +291,10 @@
             <div class="cal-grid" id="calGrid"></div>
           </div>
 
-          <div class="card">
-            <div class="card-head">
-              <h2 class="card-title" id="calSelectedDayTitle">날짜를 선택해 보세요</h2>
-              <button type="button" class="mini-add-btn" id="calQuickAddDayBtn" style="display:none;">+ 이 날 기록</button>
+          <div class="home-section">
+            <div class="section-head">
+              <h2 class="section-title" id="calSelectedDayTitle">날짜를 선택해 보세요</h2>
+              <button type="button" class="inline-action-link" id="calQuickAddDayBtn" style="display:none;">+ 이 날 기록</button>
             </div>
             <div id="calSelectedDayList"><div class="empty-state">달력에서 날짜를 누르면 해당 일의 내역이 표시됩니다.</div></div>
           </div>
@@ -300,18 +302,18 @@
 
         <!-- SUB 3: 카테고리 분석 -->
         <div class="sub-view" id="sub-category">
-          <div class="card">
-            <div class="card-head">
-              <h2 class="card-title">변동 생활비 · 결제수단별 분석</h2>
-              <span class="badge accent num" id="catVarTotal">-</span>
+          <div class="home-section">
+            <div class="section-head">
+              <h2 class="section-title">변동 생활비 · 결제수단별</h2>
+              <span class="section-meta num" style="color:var(--ink);font-weight:700;" id="catVarTotal">-</span>
             </div>
             <div id="catVarBars"></div>
           </div>
 
-          <div class="card">
-            <div class="card-head">
-              <h2 class="card-title">고정비 · 저축 · 상환 분석</h2>
-              <span class="badge num" id="catFixTotal">-</span>
+          <div class="home-section">
+            <div class="section-head">
+              <h2 class="section-title">고정비 · 저축 · 상환</h2>
+              <span class="section-meta num" style="color:var(--ink);font-weight:700;" id="catFixTotal">-</span>
             </div>
             <div id="catFixBars"></div>
           </div>
@@ -319,21 +321,21 @@
 
         <!-- SUB 4: 고정지출 1탭 반영 -->
         <div class="sub-view" id="sub-fixed">
-          <div class="card">
-            <div class="card-head">
+          <div class="home-section">
+            <div class="section-head">
               <div>
-                <h2 class="card-title">등록된 월 고정지출</h2>
+                <h2 class="section-title">등록된 월 고정지출</h2>
                 <div class="tile-meta num" id="fixedTotalMeta" style="margin-top:2px;">월 합계 -</div>
               </div>
-              <button type="button" class="mini-add-btn" id="bulkApplyFixedBtn">미반영 한 번에 반영</button>
+              <button type="button" class="inline-action-link" id="bulkApplyFixedBtn">미반영 한 번에 반영</button>
             </div>
             <div id="fixedExpenseList"></div>
           </div>
 
-          <div class="card">
-            <div class="card-head">
-              <h2 class="card-title">고정지출 추가</h2>
-              <span class="badge">전 기기 동기화</span>
+          <div class="home-section">
+            <div class="section-head">
+              <h2 class="section-title">고정지출 추가</h2>
+              <span class="section-meta">전 기기 동기화</span>
             </div>
             <form id="addFixedForm">
               <div class="form-grid">
@@ -377,23 +379,26 @@
 
       <!-- TAB 3: ISA 실시간 -->
       <section class="tab-panel" id="tab-isa" aria-label="ISA 포트폴리오">
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">ISA 포트폴리오 합계</h2>
-            <span class="badge accent num" id="isaQtyBadge">0주</span>
+        <!-- Open Canvas ISA Hero (matches Home Net Worth Hero) -->
+        <div class="canvas-hero">
+          <div class="networth-head">
+            <div class="networth-title-wrap">
+              <h2 class="section-eyebrow">ISA 포트폴리오</h2>
+              <span class="section-sub-date num" id="isaQtyBadge">0주</span>
+            </div>
           </div>
           <div class="hero-kpi num" id="isaTotalEval">-</div>
           <div class="hero-sub-row num">
             <span>매입 <strong id="isaTotalBuy">-</strong></span>
-            <span>평가손익 <strong id="isaTotalPnl">-</strong></span>
-            <span id="isaTotalRate" style="font-weight:800;">-</span>
+            <span class="hero-sep" aria-hidden="true">·</span>
+            <span>평가손익 <strong id="isaTotalPnl">-</strong> <strong id="isaTotalRate" style="margin-left:2px;">-</strong></span>
           </div>
         </div>
 
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">종목별 비중</h2>
-            <span class="tile-meta" style="margin:0;">항목 탭하여 강조</span>
+        <div class="home-section">
+          <div class="section-head">
+            <h2 class="section-title">종목별 비중</h2>
+            <span class="section-meta">항목 탭하여 강조</span>
           </div>
           <div class="donut-wrap">
             <div class="donut-box">
@@ -407,37 +412,45 @@
           </div>
         </div>
 
-        <div id="etfCardList"></div>
+        <!-- Unified Bankbook List for ETFs (replaces 4 separate heavy cards) -->
+        <div class="home-section bankbook-list">
+          <div class="section-head" style="padding-top:12px;margin-bottom:4px;">
+            <h2 class="section-title">보유 ETF 상세</h2>
+            <span class="section-meta">현재가 · 평단가</span>
+          </div>
+          <div id="etfCardList"></div>
+        </div>
         <p class="foot-note" id="isaNoteText"></p>
       </section>
 
       <!-- TAB 4: 자산 / 월급날 -->
       <section class="tab-panel" id="tab-assets" aria-label="월급날 분배 및 계좌 관리">
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title" id="paydayTitle">월급날 분배 계획</h2>
-              <div class="tile-meta" style="margin-top:2px;" id="paydayChecklistMeta">이체 완료 항목을 체크해 두세요</div>
-            </div>
-            <span class="badge accent num" id="paydayTabDday">-</span>
+        <div class="canvas-page-head">
+          <div>
+            <h2 class="canvas-page-title" id="paydayTitle">월급날 분배 계획</h2>
+            <p class="canvas-page-sub" id="paydayChecklistMeta">이체 완료 항목을 체크해 두세요</p>
           </div>
+          <span class="payday-text num" id="paydayTabDday">-</span>
+        </div>
+
+        <div class="home-section bankbook-list">
           <div id="paydayList"></div>
         </div>
 
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title" id="normalTitle">평시 저축 모드 참고</h2>
+        <div class="home-section">
+          <div class="section-head" style="margin-bottom:6px;">
+            <h2 class="section-title" id="normalTitle">평시 저축 모드 참고</h2>
           </div>
           <div id="normalSavingsList"></div>
         </div>
 
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">기타 계좌 잔액 관리</h2>
-            <span class="badge">C14:C20 연동</span>
+        <div class="home-section">
+          <div class="section-head" style="margin-bottom:4px;">
+            <h2 class="section-title">계좌 · 부채 잔액</h2>
+            <span class="section-meta">탭하여 수정</span>
           </div>
           <div id="accountEditList"></div>
-          <p class="foot-note">계좌를 눌러 빠르게 수정하세요. 리볼빙 부채는 양수 입력 시 자동 음수(-)로 저장됩니다.</p>
+          <p class="foot-note" style="text-align:left;margin-top:10px;">리볼빙 부채는 양수로 입력해도 자동으로 음수(-)로 반영됩니다.</p>
         </div>
       </section>
     </main>
