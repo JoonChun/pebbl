@@ -1,18 +1,44 @@
 {
+  "id": "./",
   "name": "차곡 · 자산 & 예산 트래커",
   "short_name": "차곡",
   "description": "Google Sheets 기반 실시간 개인 자산·예산·카드실적·ISA 트래커",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#F5F4F0",
-  "theme_color": "#18181B",
+  "theme_color": "#1C1D1F",
   "orientation": "portrait",
   "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

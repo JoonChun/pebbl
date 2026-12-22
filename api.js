@@ -1,5 +1,5 @@
 /**
- * joonmoney v4 Transport Layer (GAS JSON API + native google.script.run + Interactive Demo Fallback)
+ * 차곡 (Chagok) Transport Layer (GAS JSON API + native google.script.run + Interactive Demo Fallback)
  * - CORS Preflight 없는 text/plain POST로 Google Apps Script JSON API와 직접 통신
  * - URL #connect=<base64> 해시로 모든 기기에서 1탭 자동 연결 지원
  * - PIN 보안 + CSV 내보내기 포함
@@ -7,16 +7,18 @@
 (function (global) {
   'use strict';
 
-  const API_URL_KEY = 'joonmoney_api_url_v4';
-  const API_PIN_KEY = 'joonmoney_api_pin_v4';
-  const DEMO_STATE_KEY = 'joonmoney_demo_state_v4';
+  const API_URL_KEY = 'chagok_api_url_v1';
+  const API_PIN_KEY = 'chagok_api_pin_v1';
+  const DEMO_STATE_KEY = 'chagok_demo_state_v1';
+  const LEGACY_URL_KEY = 'joonmoney_api_url_v4';
+  const LEGACY_PIN_KEY = 'joonmoney_api_pin_v4';
 
   function getConfig() {
     let url = '';
     let pin = '';
     try {
-      url = localStorage.getItem(API_URL_KEY) || '';
-      pin = localStorage.getItem(API_PIN_KEY) || '';
+      url = localStorage.getItem(API_URL_KEY) || localStorage.getItem(LEGACY_URL_KEY) || '';
+      pin = localStorage.getItem(API_PIN_KEY) || localStorage.getItem(LEGACY_PIN_KEY) || '';
     } catch (e) {}
     return { url: url.trim(), pin: pin.trim() };
   }
@@ -26,9 +28,9 @@
       const cleanUrl = String(url || '').trim();
       const cleanPin = String(pin || '').trim();
       if (cleanUrl) localStorage.setItem(API_URL_KEY, cleanUrl);
-      else localStorage.removeItem(API_URL_KEY);
+      else { localStorage.removeItem(API_URL_KEY); localStorage.removeItem(LEGACY_URL_KEY); }
       if (cleanPin) localStorage.setItem(API_PIN_KEY, cleanPin);
-      else localStorage.removeItem(API_PIN_KEY);
+      else { localStorage.removeItem(API_PIN_KEY); localStorage.removeItem(LEGACY_PIN_KEY); }
     } catch (e) {}
   }
 
