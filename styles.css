@@ -884,6 +884,61 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .char-upload-status { font-size: 11px; font-weight: 600; color: var(--ink-muted); }
 .char-upload-status.uploaded { color: var(--pos); }
 
+/* Android MacroDroid Auto-Capture Setup */
+.android-steps {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--ink-sub);
+  line-height: 1.6;
+}
+.android-steps li { margin-bottom: 4px; }
+.android-steps code {
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-recessed);
+  color: var(--ink);
+}
+
+.param-table {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  padding: 4px 12px;
+  margin-bottom: 10px;
+}
+.param-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.param-row:last-child { border-bottom: none; }
+.param-row code { font-weight: 700; color: var(--ink); }
+.param-row span { color: var(--ink-sub); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+
+.android-copy-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.webhook-result {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--ink-sub);
+  line-height: 1.55;
+}
+.webhook-result strong { color: var(--ink); }
+
 /* Ledger Sub-Nav (List / Calendar / Category / Fixed) */
 .month-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .month-nav { display: inline-flex; align-items: center; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 4px; box-shadow: var(--shadow-card); }

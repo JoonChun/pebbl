@@ -451,6 +451,50 @@
           const all = buildDemoPayload().expenses.items;
           resolve({ cutoffDate: '2020-01-01', targetMonth: ym || null, items: all.filter(function (i) { return !ym || i.month === ym; }) });
           return;
+        } else if (action === 'ingestNotification') {
+          const p = (args && args[0]) || {};
+          const combined = [p.title, p.text].filter(Boolean).join(' ').trim();
+          const balMatch = combined.match(/(?:잔액|현재잔액|계좌잔액)\s*[:：]?\s*(\d{1,3}(?:,\d{3})+|\d{3,10})\s*원?/i);
+          const exactBalance = balMatch ? parseInt(balMatch[1].replace(/[^\d]/g, ''), 10) : null;
+          const parsedList = window.JoonParser
+            ? window.JoonParser.parseBulkSmsAndStatement(combined, new Date().toISOString().slice(0, 10), [])
+            : [];
+          const first = parsedList[0];
+          if (!first) {
+            resolve({ saved: false, skipped: true, reason: '유효한 거래 금액을 찾지 못했습니다.' });
+            return;
+          }
+          const lower = (String(p.app || '') + ' ' + combined).toLowerCase();
+          const isCard = /현대|삼성|4318|3278/.test(lower);
+          let matchedAcc = null;
+          if (!isCard && p.autoSyncBalance !== false) {
+            matchedAcc = demoState.accounts.find(function (a) {
+              return !a.isDebt && (
+                (/cma|비상금/.test(lower) && a.name.toLowerCase().indexOf('cma') !== -1) ||
+                (/토스|생활비|체크|카카오|우리/.test(lower) && (a.name.indexOf('생활비') !== -1 || a.name.indexOf('체크') !== -1 || a.name.indexOf('입출금') !== -1))
+              );
+            }) || null;
+          }
+          resolve({
+            saved: false,
+            dryRun: true,
+            parsed: {
+              date: first.date,
+              category: first.category,
+              recordType: first.recordType,
+              item: first.item,
+              amount: first.amount,
+              paymentMethod: first.paymentMethod,
+              memo: p.app ? ('안드로이드 자동(' + p.app + ')') : '안드로이드 자동기록',
+              accountSync: matchedAcc ? {
+                rowIndex: matchedAcc.rowIndex,
+                accountName: matchedAcc.name,
+                mode: exactBalance !== null ? 'exact_balance' : 'delta',
+                exactBalance: exactBalance
+              } : null
+            }
+          });
+          return;
         }
         resolve(buildDemoPayload());
       }, 120);

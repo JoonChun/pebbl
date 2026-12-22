@@ -757,6 +757,51 @@
 
         <button type="button" class="btn-danger-ghost" id="disconnectBtn">연결 해제 (체험 모드로 전환)</button>
       </div>
+
+      <!-- Android Automatic Notification Webhook Setup (MacroDroid / Tasker) -->
+      <div class="settings-section" id="androidWebhookSection">
+        <div class="settings-section-title">
+          <span>안드로이드 알림 자동 기록 (MacroDroid)</span>
+        </div>
+        <p class="tile-meta" style="margin:0 0 10px;">
+          카드·은행 앱 푸시 알림이나 문자가 올 때 MacroDroid가 자동으로 시트에 기록하고, 알림에 <strong>잔액</strong>이 있으면 계좌 잔액까지 자동 동기화합니다.
+        </p>
+
+        <ol class="android-steps">
+          <li>플레이스토어에서 <strong>MacroDroid</strong> 설치 후 <strong>알림 접근 권한</strong> 허용</li>
+          <li><strong>트리거</strong>: 기기 이벤트 → <strong>알림 수신</strong> → 카드사·은행·메시지 앱 선택</li>
+          <li><strong>동작</strong>: 웹 상호작용 → <strong>HTTP 요청</strong> → 메서드 <code>POST</code>, URL에 내 웹 앱 주소 입력</li>
+          <li><strong>HTTP 파라미터(Form)</strong> 탭에 아래 6개 키·값 입력 (줄바꿈·따옴표 자동 안전 인코딩)</li>
+        </ol>
+
+        <div class="param-table">
+          <div class="param-row"><code>action</code><span>ingestNotification</span></div>
+          <div class="param-row"><code>pin</code><span id="webhookPinPreview">(미설정 시 비움)</span></div>
+          <div class="param-row"><code>app</code><span>{not_app_name}</span></div>
+          <div class="param-row"><code>title</code><span>{not_title}</span></div>
+          <div class="param-row"><code>text</code><span>{notification}</span></div>
+          <div class="param-row"><code>autoSyncBalance</code><span>true</span></div>
+        </div>
+
+        <div class="android-copy-row">
+          <button type="button" class="btn-secondary" id="copyWebhookUrlBtn" style="margin-top:0;">웹훅 URL 복사</button>
+          <button type="button" class="btn-secondary" id="copyWebhookJsonBtn" style="margin-top:0;">JSON 본문 복사</button>
+        </div>
+
+        <details class="char-advanced-details" style="margin-top:12px;">
+          <summary>알림 파싱 테스트 해보기 (시트 미저장)</summary>
+          <div style="margin-top:8px;">
+            <div class="form-grid">
+              <div class="field full">
+                <label for="webhookTestInput">테스트 알림 문구</label>
+                <input type="text" id="webhookTestInput" value="토스뱅크 체크카드 출금 8,900원 스타벅스코리아 잔액 412,300원">
+              </div>
+            </div>
+            <button type="button" class="btn-secondary" id="runWebhookTestBtn">파싱 결과 확인</button>
+            <div class="webhook-result" id="webhookTestResult" style="display:none;"></div>
+          </div>
+        </details>
+      </div>
     </div>
   </div>
 
