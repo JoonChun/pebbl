@@ -1,0 +1,10 @@
+{
+  "headers": [
+    {
+      "source": "/(index.html|sw.js|app.js|api.js|parser.js|styles.css)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    }
+  ]
+}

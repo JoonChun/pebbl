@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="joonmoney v4 - Google Sheets 기반 실시간 개인 자산·예산·카드실적·ISA·문자 자동파싱 PWA 가계부">
+  <meta name="theme-color" content="#18181B">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>joonmoney · 개인 자산 &amp; 알잘딱 예산 트래커</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Demo Mode Banner (hidden automatically once Google Sheet API is connected) -->
+    <div class="connect-banner" id="connectBanner" style="display:none;">
+      <span><strong>체험 모드</strong> · 내 구글 시트를 연결하면 모든 기기에 실시간 동기화됩니다</span>
+      <button type="button" class="connect-banner-btn" id="openConnectBannerBtn">시트 연결</button>
+    </div>
+
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand-group">
+        <button class="brand-btn" id="brandHomeBtn" type="button" aria-label="홈으로 이동">
+          <span class="brand-mark">J</span>
+          <h1 class="brand-name">joonmoney</h1>
+        </button>
+        <button class="sync-chip syncing" id="syncChip" type="button" title="구글 시트 연결 및 다중 기기 공유 설정">
+          <span class="sync-dot"></span>
+          <span id="syncText">동기화 중</span>
+        </button>
+      </div>
+      <div class="topbar-actions">
+        <button class="tool-btn" id="themeToggleBtn" type="button" aria-label="다크·라이트 모드 전환">
+          <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <button class="tool-btn" id="refreshBtn" type="button" aria-label="시트 새로고침">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+            <polyline points="21 3 21 9 15 9"></polyline>
+          </svg>
+        </button>
+        <button class="tool-btn" id="openSettingsBtn" type="button" aria-label="규칙 및 예산 설정">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <!-- TAB 1: 홈 -->
+      <section class="tab-panel active" id="tab-home" aria-label="홈 요약">
+        <!-- Compact Joonbot Status Strip -->
+        <div class="joon-strip" id="joonStrip">
+          <div class="joon-avatar">
+            <svg class="joon-float" viewBox="0 0 160 175" width="50" height="54" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="ceramicBody" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#FFFFFF"/>
+                  <stop offset="65%" stop-color="#F1F5F9"/>
+                  <stop offset="100%" stop-color="#E2E8F0"/>
+                </linearGradient>
+                <linearGradient id="beretNavy" x1="0" y1="0" x2="0.8" y2="1">
+                  <stop offset="0%" stop-color="#334155"/>
+                  <stop offset="100%" stop-color="#0F172A"/>
+                </linearGradient>
+              </defs>
+              <ellipse cx="80" cy="160" rx="32" ry="4" fill="#94A3B8" opacity="0.4"/>
+              <rect x="57" y="138" width="18" height="20" rx="9" fill="url(#ceramicBody)" stroke="#CBD5E1" stroke-width="1"/>
+              <rect x="85" y="138" width="18" height="20" rx="9" fill="url(#ceramicBody)" stroke="#CBD5E1" stroke-width="1"/>
+              <rect x="42" y="96" width="76" height="48" rx="22" fill="url(#ceramicBody)" stroke="#CBD5E1" stroke-width="1"/>
+              <rect x="61" y="111" width="38" height="17" rx="8.5" fill="#18181B"/>
+              <circle id="dot1" cx="71" cy="119.5" r="2.4" fill="#99F6E4"/>
+              <circle id="dot2" cx="80" cy="119.5" r="2.8" fill="#2DD4BF"/>
+              <circle id="dot3" cx="89.5" cy="119.5" r="3.2" fill="#0F766E"/>
+              <rect x="27" y="60" width="11" height="24" rx="5.5" fill="url(#ceramicBody)" stroke="#CBD5E1" stroke-width="1"/>
+              <rect x="122" y="60" width="11" height="24" rx="5.5" fill="url(#ceramicBody)" stroke="#CBD5E1" stroke-width="1"/>
+              <rect x="34" y="34" width="92" height="68" rx="30" fill="url(#ceramicBody)" stroke="#CBD5E1" stroke-width="1"/>
+              <rect x="43" y="45" width="74" height="46" rx="18" fill="#18181B"/>
+              <path d="M53 50 C66 47 93 47 107 52" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.16" fill="none"/>
+              <g id="joonEyes">
+                <path d="M59 69 Q65 63 71 69" stroke="#2DD4BF" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+                <path d="M89 69 Q95 63 101 69" stroke="#2DD4BF" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+              </g>
+              <g transform="translate(86, 30) rotate(13)">
+                <path d="M1 -16 C2 -21 6 -23 8 -20 C6 -18 5 -16 4 -14 Z" fill="#0F172A"/>
+                <path d="M-38 2 C-39 -15 -14 -20 4 -17 C24 -14 40 -7 37 4 C34 11 -35 12 -38 2 Z" fill="url(#beretNavy)" stroke="#334155" stroke-width="0.9"/>
+                <path d="M-35 4 C-18 10 18 10 34 4" stroke="#E2E8F0" stroke-width="1.8" stroke-linecap="round" fill="none" opacity="0.9"/>
+              </g>
+            </svg>
+          </div>
+          <div class="joon-content">
+            <div class="joon-meta-row">
+              <span class="joon-tag" id="joonTag">상태 확인 중</span>
+              <span class="payday-pill num" id="paydayDdayPill">월급날 -</span>
+            </div>
+            <p class="joon-headline" id="joonHeadline">데이터를 불러오고 있어요</p>
+            <p class="joon-sub" id="joonSub">잠시만 기다려 주세요.</p>
+          </div>
+        </div>
+
+        <!-- 1-Tap Quick Action Strip -->
+        <div class="quick-strip">
+          <button type="button" class="quick-action-btn primary" id="homeQuickAddBtn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <span>빠른 기록</span>
+          </button>
+          <button type="button" class="quick-action-btn" id="homeSmsPasteBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1"></rect></svg>
+            <span>문자·명세서 복붙</span>
+          </button>
+        </div>
+
+        <!-- Net Worth Hero -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">총 순자산</h2>
+            <span class="badge accent num" id="homeMonthBadge">-</span>
+          </div>
+          <div class="hero-kpi num" id="homeNetWorth">-</div>
+          <div class="hero-sub-row num">
+            <span>ISA <strong id="homeIsaEval">-</strong></span>
+            <span>기타 소계 <strong id="homeOtherSub">-</strong></span>
+            <span id="homeIsaPnlInline"></span>
+          </div>
+          <div class="stacked-bar">
+            <div class="stacked-seg seg-isa" id="segIsa" style="width:0%"></div>
+            <div class="stacked-seg seg-cash" id="segCash" style="width:0%"></div>
+            <div class="stacked-seg seg-debt" id="segDebt" style="width:0%"></div>
+          </div>
+          <div class="stacked-legend num" id="assetLegend"></div>
+        </div>
+
+        <!-- Weekly Check-Card Budget + 7-Day Rhythm -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">이번 주 체크카드 · 현금 예산</h2>
+            <span class="badge num" id="weekRangeBadge">-</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+            <div class="tile-val num" style="font-size:22px;" id="homeWeeklyRemain">-</div>
+            <div class="tile-meta num" style="margin-top:0;" id="homeWeeklyUsedMeta">-</div>
+          </div>
+          <div style="margin-top:10px;">
+            <div class="prog-track">
+              <div class="prog-fill ink" id="weekBar" style="width:0%"></div>
+            </div>
+            <div class="prog-meta num">
+              <span id="weekDailySafe">-</span>
+              <span id="weekPctLabel">0%</span>
+            </div>
+          </div>
+          <div class="week-bars" id="weekDailyBars"></div>
+        </div>
+
+        <!-- Month Actual Expense vs Savings -->
+        <div class="grid-2">
+          <div class="kpi-tile">
+            <div class="tile-label">
+              <span>당월 지출</span>
+              <span class="badge num" id="momDeltaBadge">-</span>
+            </div>
+            <div class="tile-val num" id="homeMonthExp">-</div>
+            <div class="tile-meta num" id="homeMonthExpSub">변동 - · 고정 -</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="tile-label">
+              <span>저축 · 상환</span>
+              <span class="badge save">지출 제외</span>
+            </div>
+            <div class="tile-val save num" id="homeMonthSave">-</div>
+            <div class="tile-meta num" id="homeMonthIncomeSub">소득 -</div>
+          </div>
+        </div>
+
+        <!-- Revolving & CMA Goal Trackers -->
+        <div class="grid-2">
+          <div class="kpi-tile">
+            <div class="tile-label">
+              <span>리볼빙 잔액</span>
+              <span class="badge neg num" id="revolvingMonthsBadge">-</span>
+            </div>
+            <div class="tile-val neg num" id="homeRevolving">-</div>
+            <div class="tile-meta num" id="homeRevolvingMeta">-</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="tile-label">
+              <span>CMA 비상금</span>
+              <span class="badge pos num" id="cmaPctBadge">0%</span>
+            </div>
+            <div class="tile-val num" id="homeCmaNow">-</div>
+            <div style="margin-top:8px;">
+              <div class="prog-track" style="height:6px;">
+                <div class="prog-fill pos" id="cmaBar" style="width:0%"></div>
+              </div>
+              <div class="tile-meta num" id="homeCmaGoalMeta">목표 -</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card Performance Tracker -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title" id="cardPerfTitle">카드별 실적</h2>
+            <label class="toggle-switch">
+              <input type="checkbox" id="autopayToggle" checked>
+              <span>자동납부 포함</span>
+            </label>
+          </div>
+          <div id="homeCardPerfList"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: 내역 (리스트 · 달력 · 카테고리 · 고정지출) -->
+      <section class="tab-panel" id="tab-ledger" aria-label="가계부 내역 및 분석">
+        <div class="month-bar">
+          <div class="month-nav">
+            <button class="month-arrow" id="prevMonthBtn" type="button" aria-label="이전 달">‹</button>
+            <span class="month-label num" id="selectedMonthLabel">-</span>
+            <button class="month-arrow" id="nextMonthBtn" type="button" aria-label="다음 달">›</button>
+          </div>
+          <div class="search-box">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="search" id="ledgerSearch" placeholder="항목 · 메모 검색">
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="kpi-tile" style="padding:11px 10px;">
+            <div class="tile-label" style="margin-bottom:3px;"><span>지출</span></div>
+            <div class="tile-val neg num" id="ledgerSumExp">-</div>
+          </div>
+          <div class="kpi-tile" style="padding:11px 10px;">
+            <div class="tile-label" style="margin-bottom:3px;"><span>저축·상환</span></div>
+            <div class="tile-val save num" id="ledgerSumSave">-</div>
+          </div>
+          <div class="kpi-tile" style="padding:11px 10px;">
+            <div class="tile-label" style="margin-bottom:3px;"><span>소득</span></div>
+            <div class="tile-val pos num" id="ledgerSumInc">-</div>
+          </div>
+        </div>
+
+        <!-- 4 Sub-View Switcher -->
+        <div class="sub-tabs" id="ledgerSubTabs">
+          <button type="button" class="sub-tab-btn active" data-sub="list">내역</button>
+          <button type="button" class="sub-tab-btn" data-sub="calendar">달력</button>
+          <button type="button" class="sub-tab-btn" data-sub="category">카테고리</button>
+          <button type="button" class="sub-tab-btn" data-sub="fixed">고정지출</button>
+        </div>
+
+        <!-- SUB 1: 리스트 + 6개월 추이 -->
+        <div class="sub-view active" id="sub-list">
+          <div class="card">
+            <div class="card-head" style="margin-bottom:6px;">
+              <h2 class="card-title">최근 6개월 지출 추이</h2>
+              <span class="tile-meta" style="margin:0;">막대 탭으로 월 이동</span>
+            </div>
+            <div class="trend-chart" id="monthlyTrendChart"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head" style="margin-bottom:10px;">
+              <h2 class="card-title">거래 내역 <span class="num" style="color:var(--ink-muted);font-weight:600;" id="ledgerCount">0건</span></h2>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button type="button" class="mini-add-btn" id="ledgerSmsBtn">문자 복붙</button>
+                <button type="button" class="mini-add-btn" id="exportCsvBtn" style="background:var(--surface-2);color:var(--ink-sub);border-color:var(--border-strong);">CSV</button>
+              </div>
+            </div>
+
+            <div class="filter-scroll" id="catFilterRow">
+              <button type="button" class="chip-btn active" data-cat="ALL">전체</button>
+              <button type="button" class="chip-btn" data-cat="변동 생활비">변동 생활비</button>
+              <button type="button" class="chip-btn" data-cat="고정비">고정비</button>
+              <button type="button" class="chip-btn" data-cat="저축">비상금/저축</button>
+              <button type="button" class="chip-btn" data-cat="소득">소득</button>
+            </div>
+
+            <div class="filter-scroll" id="payFilterRow">
+              <button type="button" class="chip-btn pay-chip active" data-pay="ALL">전체 수단</button>
+              <button type="button" class="chip-btn pay-chip" data-pay="체크">체크/생활비</button>
+              <button type="button" class="chip-btn pay-chip" data-pay="현대">현대 4318</button>
+              <button type="button" class="chip-btn pay-chip" data-pay="삼성">삼성 3278</button>
+              <button type="button" class="chip-btn pay-chip" data-pay="K-패스">K-패스</button>
+              <button type="button" class="chip-btn pay-chip" data-pay="계좌이체">계좌이체</button>
+            </div>
+
+            <div id="ledgerList"></div>
+            <div id="loadOlderWrap"></div>
+          </div>
+        </div>
+
+        <!-- SUB 2: 달력 히트맵 & 무지출 챌린지 -->
+        <div class="sub-view" id="sub-calendar">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">월간 소비 달력</h2>
+              <span class="badge pos num" id="calZeroSpendBadge">무지출 0일</span>
+            </div>
+            <div class="cal-weekdays">
+              <span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span>
+            </div>
+            <div class="cal-grid" id="calGrid"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title" id="calSelectedDayTitle">날짜를 선택해 보세요</h2>
+              <button type="button" class="mini-add-btn" id="calQuickAddDayBtn" style="display:none;">+ 이 날 기록</button>
+            </div>
+            <div id="calSelectedDayList"><div class="empty-state">달력에서 날짜를 누르면 해당 일의 내역이 표시됩니다.</div></div>
+          </div>
+        </div>
+
+        <!-- SUB 3: 카테고리 분석 -->
+        <div class="sub-view" id="sub-category">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">변동 생활비 · 결제수단별 분석</h2>
+              <span class="badge accent num" id="catVarTotal">-</span>
+            </div>
+            <div id="catVarBars"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">고정비 · 저축 · 상환 분석</h2>
+              <span class="badge num" id="catFixTotal">-</span>
+            </div>
+            <div id="catFixBars"></div>
+          </div>
+        </div>
+
+        <!-- SUB 4: 고정지출 1탭 반영 -->
+        <div class="sub-view" id="sub-fixed">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">등록된 월 고정지출</h2>
+                <div class="tile-meta num" id="fixedTotalMeta" style="margin-top:2px;">월 합계 -</div>
+              </div>
+              <button type="button" class="mini-add-btn" id="bulkApplyFixedBtn">미반영 한 번에 반영</button>
+            </div>
+            <div id="fixedExpenseList"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">고정지출 추가</h2>
+              <span class="badge">전 기기 동기화</span>
+            </div>
+            <form id="addFixedForm">
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="fixName">항목명</label>
+                  <input type="text" id="fixName" placeholder="예: 월세, 넷플릭스, 보험료" required>
+                </div>
+                <div class="field">
+                  <label for="fixAmount">금액 (원)</label>
+                  <input type="number" id="fixAmount" min="1" step="1" placeholder="50000" required>
+                </div>
+                <div class="field">
+                  <label for="fixDay">매월 결제일 (1~31)</label>
+                  <input type="number" id="fixDay" min="1" max="31" value="15" required>
+                </div>
+                <div class="field">
+                  <label for="fixCategory">구분</label>
+                  <select id="fixCategory">
+                    <option value="고정비(자동이체)">고정비(자동이체)</option>
+                    <option value="고정비(현대카드 4318)">고정비(현대카드 4318)</option>
+                    <option value="고정비(삼성카드 3278)">고정비(삼성카드 3278)</option>
+                    <option value="비상금/저축">비상금/저축</option>
+                    <option value="부채 상환">부채 상환</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="fixPayment">결제수단</label>
+                  <select id="fixPayment">
+                    <option value="계좌이체">계좌이체</option>
+                    <option value="현대카드 4318">현대카드 4318</option>
+                    <option value="삼성카드 3278">삼성카드 3278</option>
+                    <option value="체크/생활비">체크/생활비</option>
+                  </select>
+                </div>
+              </div>
+              <button type="submit" class="btn-primary">고정지출 목록에 추가</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: ISA 실시간 -->
+      <section class="tab-panel" id="tab-isa" aria-label="ISA 포트폴리오">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">ISA 포트폴리오 합계</h2>
+            <span class="badge accent num" id="isaQtyBadge">0주</span>
+          </div>
+          <div class="hero-kpi num" id="isaTotalEval">-</div>
+          <div class="hero-sub-row num">
+            <span>매입 <strong id="isaTotalBuy">-</strong></span>
+            <span>평가손익 <strong id="isaTotalPnl">-</strong></span>
+            <span id="isaTotalRate" style="font-weight:800;">-</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">종목별 비중</h2>
+            <span class="tile-meta" style="margin:0;">항목 탭하여 강조</span>
+          </div>
+          <div class="donut-wrap">
+            <div class="donut-box">
+              <svg id="isaDonutSvg" viewBox="0 0 140 140" width="132" height="132"></svg>
+              <div class="donut-center">
+                <span class="donut-center-label" id="donutCenterLabel">보유 종목</span>
+                <span class="donut-center-val num" id="donutCenterVal">0종</span>
+              </div>
+            </div>
+            <div class="donut-legend" id="isaDonutLegend"></div>
+          </div>
+        </div>
+
+        <div id="etfCardList"></div>
+        <p class="foot-note" id="isaNoteText"></p>
+      </section>
+
+      <!-- TAB 4: 자산 / 월급날 -->
+      <section class="tab-panel" id="tab-assets" aria-label="월급날 분배 및 계좌 관리">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title" id="paydayTitle">월급날 분배 계획</h2>
+              <div class="tile-meta" style="margin-top:2px;" id="paydayChecklistMeta">이체 완료 항목을 체크해 두세요</div>
+            </div>
+            <span class="badge accent num" id="paydayTabDday">-</span>
+          </div>
+          <div id="paydayList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title" id="normalTitle">평시 저축 모드 참고</h2>
+          </div>
+          <div id="normalSavingsList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">기타 계좌 잔액 관리</h2>
+            <span class="badge">C14:C20 연동</span>
+          </div>
+          <div id="accountEditList"></div>
+          <p class="foot-note">계좌를 눌러 빠르게 수정하세요. 리볼빙 부채는 양수 입력 시 자동 음수(-)로 저장됩니다.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 5-Slot Bottom Navigation -->
+  <nav class="bottom-nav" aria-label="메인 내비게이션">
+    <button class="nav-btn active" data-tab="home" id="navHomeBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"></path><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path></svg>
+      <span>홈</span>
+    </button>
+    <button class="nav-btn" data-tab="ledger" id="navLedgerBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+      <span>내역</span>
+    </button>
+    <button class="fab-btn" id="openQuickAddBtn" type="button" aria-label="빠른 지출·소득 기록">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+    </button>
+    <button class="nav-btn" data-tab="isa" id="navIsaBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline><polyline points="16 7 22 7 22 13"></polyline></svg>
+      <span>ISA</span>
+    </button>
+    <button class="nav-btn" data-tab="assets" id="navAssetsBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
+      <span>자산</span>
+    </button>
+  </nav>
+
+  <!-- MODAL 1: Quick Entry / Edit Sheet (with 1-Line NL Parser!) -->
+  <div class="modal-backdrop" id="entryModal" role="dialog" aria-modal="true" aria-labelledby="entrySheetTitle">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="entrySheetTitle">빠른 기록</h2>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" class="mini-add-btn" id="openSmsFromEntryBtn">문자·명세서 복붙</button>
+          <button class="sheet-close" type="button" data-close-modal="entryModal" aria-label="닫기">×</button>
+        </div>
+      </div>
+
+      <!-- 1-Line Natural Language Smart Input -->
+      <div class="nl-box" id="nlBoxWrap">
+        <div class="nl-input-row">
+          <input type="text" id="nlInput" placeholder="한 줄 입력: 예) 어제 커피 4.5천 삼성 / 점심 1만1천 체크" autocomplete="off">
+          <button type="button" class="nl-apply-btn" id="nlApplyBtn">적용</button>
+        </div>
+        <div class="nl-preview" id="nlPreview" style="display:none;"></div>
+      </div>
+
+      <div class="seg-control" id="entryTypeSeg">
+        <button type="button" class="seg-btn active" data-type="expense">지출</button>
+        <button type="button" class="seg-btn" data-type="saving">저축 · 상환</button>
+        <button type="button" class="seg-btn" data-type="income">소득</button>
+      </div>
+
+      <div class="preset-row" id="quickPresetRow"></div>
+
+      <form id="entryForm">
+        <input type="hidden" id="entryRowIndex" value="">
+        <div class="amount-box">
+          <label for="entryAmount" style="display:block;font-size:11px;font-weight:700;color:var(--ink-muted);margin-bottom:4px;">금액</label>
+          <div class="amount-input-row">
+            <input type="text" inputmode="numeric" id="entryAmount" class="num" placeholder="0" autocomplete="off" required>
+            <span class="amount-unit">원</span>
+          </div>
+        </div>
+
+        <div class="quick-amt-row" id="quickAmtRow">
+          <button type="button" class="quick-amt-btn num" data-add="1000">+1천</button>
+          <button type="button" class="quick-amt-btn num" data-add="5000">+5천</button>
+          <button type="button" class="quick-amt-btn num" data-add="10000">+1만</button>
+          <button type="button" class="quick-amt-btn num" data-add="50000">+5만</button>
+          <button type="button" class="quick-amt-btn" data-add="CLEAR">초기화</button>
+        </div>
+
+        <div class="form-grid">
+          <div class="field full">
+            <label for="entryItem">항목</label>
+            <input type="text" id="entryItem" list="recentItemsDatalist" placeholder="예: 점심 식사, 스타벅스, 월급" required>
+            <datalist id="recentItemsDatalist"></datalist>
+          </div>
+          <div class="field">
+            <label for="entryCategory">구분</label>
+            <select id="entryCategory" required>
+              <option value="변동 생활비">변동 생활비</option>
+              <option value="고정비(현대카드 4318)">고정비(현대카드 4318)</option>
+              <option value="고정비(삼성카드 3278)">고정비(삼성카드 3278)</option>
+              <option value="고정비(자동이체)">고정비(자동이체)</option>
+              <option value="비상금/저축">비상금/저축</option>
+              <option value="부채 상환">부채 상환</option>
+              <option value="소득">소득</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="entryPayment">결제수단</label>
+            <select id="entryPayment" required>
+              <option value="체크/생활비">체크/생활비</option>
+              <option value="현대카드 4318">현대카드 4318</option>
+              <option value="삼성카드 3278">삼성카드 3278</option>
+              <option value="우리은행 K-패스">우리은행 K-패스</option>
+              <option value="계좌이체">계좌이체</option>
+              <option value="현금">현금</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="entryDate">날짜</label>
+            <input type="date" id="entryDate" required>
+          </div>
+          <div class="field">
+            <label for="entryMemo">메모</label>
+            <input type="text" id="entryMemo" placeholder="선택 입력">
+          </div>
+          <div class="field full" id="syncAccountWrap">
+            <label for="entrySyncAccount">계좌 잔액 자동 반영 (선택)</label>
+            <select id="entrySyncAccount">
+              <option value="">반영 안 함 (기록만 저장)</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary" id="entrySubmitBtn">기록 저장</button>
+        <button type="button" class="btn-danger-ghost" id="entryDeleteBtn" style="display:none;">이 기록 삭제</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Smart Bulk SMS & Statement Parser -->
+  <div class="modal-backdrop" id="smsModal" role="dialog" aria-modal="true" aria-labelledby="smsSheetTitle">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="smsSheetTitle">문자 · 명세서 자동 복붙</h2>
+        <button class="sheet-close" type="button" data-close-modal="smsModal" aria-label="닫기">×</button>
+      </div>
+
+      <!-- Step 1: Paste -->
+      <div id="smsStepInput">
+        <p class="tile-meta" style="margin:0 0 10px;">
+          카드 승인 문자·카카오톡 알림·명세서(CSV/표)를 여러 줄 그대로 붙여넣으세요. 날짜·금액·결제수단·취소·중복까지 자동으로 걸러냅니다.
+        </p>
+        <div class="field full">
+          <textarea id="smsRawTextarea" placeholder="[Web발신]&#10;삼성카드3278 승인 천*준&#10;12,500원 일시불&#10;12/22 12:34 스타벅스코리아&#10;누적 285,340원"></textarea>
+        </div>
+        <button type="button" class="btn-primary" id="smsParseBtn">자동 분석하기</button>
+        <button type="button" class="btn-secondary" id="smsSampleBtn">샘플 문자 넣어보기</button>
+      </div>
+
+      <!-- Step 2: Review & Batch Save -->
+      <div id="smsStepReview" style="display:none;">
+        <div class="card-head" style="margin-bottom:10px;">
+          <span class="card-title num" id="smsReviewSummary">0건 선택됨</span>
+          <button type="button" class="mini-add-btn" id="smsBackBtn">다시 붙여넣기</button>
+        </div>
+        <div id="smsReviewList"></div>
+        <button type="button" class="btn-primary" id="smsSaveAllBtn">선택한 항목 한 번에 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Account Balance Quick Edit -->
+  <div class="modal-backdrop" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="accountSheetTitle">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="accountSheetTitle">계좌 잔액 수정</h2>
+        <button class="sheet-close" type="button" data-close-modal="accountModal" aria-label="닫기">×</button>
+      </div>
+      <p class="tile-meta" id="accountSheetSub" style="margin:0 0 12px;"></p>
+      <form id="accountEditForm">
+        <input type="hidden" id="editAccRow" value="">
+        <div class="amount-box">
+          <label for="editAccAmount" style="display:block;font-size:11px;font-weight:700;color:var(--ink-muted);margin-bottom:4px;">잔액 (부채는 양수 입력 시 자동 음수 저장)</label>
+          <div class="amount-input-row">
+            <input type="text" inputmode="numeric" id="editAccAmount" class="num" placeholder="0" autocomplete="off" required>
+            <span class="amount-unit">원</span>
+          </div>
+        </div>
+        <div class="quick-amt-row" id="accDeltaRow">
+          <button type="button" class="quick-amt-btn num" data-delta="-500000">-50만</button>
+          <button type="button" class="quick-amt-btn num" data-delta="-100000">-10만</button>
+          <button type="button" class="quick-amt-btn num" data-delta="100000">+10만</button>
+          <button type="button" class="quick-amt-btn num" data-delta="500000">+50만</button>
+        </div>
+        <button type="submit" class="btn-primary" id="accountSaveBtn">시트에 반영</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Zero-Redeploy Rules & Budget Settings -->
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsSheetTitle">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="settingsSheetTitle">규칙 · 예산 설정</h2>
+        <button class="sheet-close" type="button" data-close-modal="settingsModal" aria-label="닫기">×</button>
+      </div>
+      <p class="tile-meta" style="margin:0 0 14px;">변경한 규칙은 재배포 없이 저장되어 모든 기기에 즉시 동기화됩니다.</p>
+
+      <form id="settingsForm">
+        <div class="form-grid">
+          <div class="field">
+            <label for="setWeeklyLimit">주간 체크카드 한도 (원)</label>
+            <input type="number" id="setWeeklyLimit" min="10000" step="1000" required>
+          </div>
+          <div class="field">
+            <label for="setPaydayDay">매월 월급날 (1~31일)</label>
+            <input type="number" id="setPaydayDay" min="1" max="31" required>
+          </div>
+          <div class="field">
+            <label for="setCmaGoal">CMA 비상금 목표 (원)</label>
+            <input type="number" id="setCmaGoal" min="100000" step="10000" required>
+          </div>
+          <div class="field">
+            <label for="setCmaAdd">월급날 CMA 예정액 (원)</label>
+            <input type="number" id="setCmaAdd" min="0" step="10000" required>
+          </div>
+          <div class="field">
+            <label for="setRevThresh">리볼빙 경고 기준 (원)</label>
+            <input type="number" id="setRevThresh" min="0" step="100000" required>
+          </div>
+          <div class="field">
+            <label for="setRevPay">월급날 리볼빙 상환액 (원)</label>
+            <input type="number" id="setRevPay" min="0" step="10000" required>
+          </div>
+          <div class="field full">
+            <label for="setCardTarget">카드 실적 목표 (원)</label>
+            <input type="number" id="setCardTarget" min="10000" step="10000" required>
+          </div>
+          <div class="field full">
+            <label for="setHyundaiNote">현대카드 안내 문구</label>
+            <input type="text" id="setHyundaiNote">
+          </div>
+          <div class="field full">
+            <label for="setSamsungNote">삼성카드 안내 문구</label>
+            <input type="text" id="setSamsungNote">
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-section-title">
+            <span>현대카드 4318 고정 자동납부</span>
+            <button type="button" class="mini-add-btn" id="addHyundaiAutoBtn">+ 추가</button>
+          </div>
+          <div id="hyundaiAutoEditor"></div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-section-title">
+            <span>삼성카드 3278 고정 자동납부</span>
+            <button type="button" class="mini-add-btn" id="addSamsungAutoBtn">+ 추가</button>
+          </div>
+          <div id="samsungAutoEditor"></div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-section-title">
+            <span>빠른 기록 프리셋</span>
+            <button type="button" class="mini-add-btn" id="addPresetBtn">+ 추가</button>
+          </div>
+          <div id="presetEditor"></div>
+        </div>
+
+        <button type="submit" class="btn-primary">설정 저장 및 즉시 적용</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 5: Google Sheet API Connect & Multi-Device Share & PIN -->
+  <div class="modal-backdrop" id="connectModal" role="dialog" aria-modal="true" aria-labelledby="connectSheetTitle">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="connectSheetTitle">구글 시트 연결 · 다중 기기 공유</h2>
+        <button class="sheet-close" type="button" data-close-modal="connectModal" aria-label="닫기">×</button>
+      </div>
+      <p class="tile-meta" style="margin:0 0 12px;">
+        Apps Script에 <code>gas/Code.gs</code>를 한 번만 웹 앱(액세스: 모든 사용자)으로 배포하고 생성된 <code>/exec</code> 주소를 붙여넣으세요.
+      </p>
+
+      <form id="connectForm">
+        <div class="form-grid">
+          <div class="field full">
+            <label for="connectUrlInput">Google Apps Script 웹 앱 URL</label>
+            <input type="url" id="connectUrlInput" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+          </div>
+          <div class="field full">
+            <label for="connectPinInput">개인 PIN (설정한 경우만 입력)</label>
+            <input type="password" id="connectPinInput" placeholder="미설정 시 비워두세요" autocomplete="off">
+          </div>
+        </div>
+        <button type="submit" class="btn-primary" id="connectTestBtn">연결 테스트 및 저장</button>
+      </form>
+
+      <div id="shareLinkWrap" class="settings-section" style="display:none;">
+        <div class="settings-section-title">
+          <span>다른 기기(폰·태블릿·PC) 1탭 연결</span>
+        </div>
+        <p class="tile-meta" style="margin:0 0 8px;">아래 링크를 카카오톡 '나에게 보내기'로 보내고 다른 기기에서 열면 자동으로 내 스프레드시트에 연결됩니다.</p>
+        <button type="button" class="btn-secondary" id="copyShareLinkBtn">다른 기기 빠른 연결 링크 복사</button>
+
+        <div class="settings-section">
+          <div class="settings-section-title"><span>개인 PIN 잠금 설정 (선택)</span></div>
+          <form id="pinForm">
+            <div class="form-grid">
+              <div class="field">
+                <label for="pinCurrentInput">현재 PIN</label>
+                <input type="password" id="pinCurrentInput" placeholder="최초 설정 시 비움">
+              </div>
+              <div class="field">
+                <label for="pinNewInput">새 PIN (비우면 해제)</label>
+                <input type="password" id="pinNewInput" placeholder="4~20자리">
+              </div>
+            </div>
+            <button type="submit" class="btn-secondary" style="margin-top:10px;">PIN 저장 / 변경</button>
+          </form>
+        </div>
+
+        <button type="button" class="btn-danger-ghost" id="disconnectBtn">연결 해제 (체험 모드로 전환)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Confirm Dialog -->
+  <div class="dialog-backdrop" id="confirmDialog" role="alertdialog" aria-modal="true">
+    <div class="dialog-card">
+      <h3 class="dialog-title" id="confirmTitle">확인</h3>
+      <p class="dialog-body" id="confirmMessage"></p>
+      <div class="dialog-actions">
+        <button type="button" class="dialog-cancel" id="confirmCancelBtn">취소</button>
+        <button type="button" class="dialog-confirm" id="confirmOkBtn">삭제</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./parser.js"></script>
+  <script src="./api.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "joonmoney · 자산 & 예산 트래커",
+  "short_name": "joonmoney",
+  "description": "Google Sheets 기반 실시간 개인 자산·예산·카드실적·ISA 트래커",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F5F4F0",
+  "theme_color": "#18181B",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
