@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="124" fill="#18181B"/>
-  <rect x="44" y="44" width="424" height="424" rx="92" fill="none" stroke="#2DD4BF" stroke-width="14" opacity="0.35"/>
-  <text x="256" y="330" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="250" font-weight="800" fill="#F5F4F0">J</text>
-  <circle cx="356" cy="148" r="24" fill="#2DD4BF"/>
+  <rect width="512" height="512" rx="128" fill="#18181B"/>
+  <!-- Three stacked rounded pebbles: 차곡차곡 -->
+  <rect x="128" y="314" width="256" height="62" rx="31" fill="#F5F4F0"/>
+  <rect x="156" y="226" width="200" height="62" rx="31" fill="#F5F4F0" opacity="0.86"/>
+  <rect x="192" y="138" width="128" height="62" rx="31" fill="#9CB4AE"/>
 </svg>

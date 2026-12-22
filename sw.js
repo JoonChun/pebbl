@@ -1,6 +1,6 @@
 // Network-First Service Worker so GitHub/Vercel updates reflect immediately on every device
-const CACHE_NAME = 'joonmoney-pwa-v4';
-const SHELL_ASSETS = ['./', './index.html', './styles.css', './parser.js', './api.js', './app.js', './manifest.json', './icon.svg'];
+const CACHE_NAME = 'chagok-pwa-v5';
+const SHELL_ASSETS = ['./', './index.html', './styles.css', './character.js', './parser.js', './api.js', './app.js', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', function (event) {
   self.skipWaiting();

@@ -1,10 +1,11 @@
-# joonmoney v4
+# 차곡 (Chagok)
 
 Google Sheets(`GOOGLEFINANCE` 실시간 ETF 시세 & 자산 트래커)를 백엔드로 사용하는 **실시간 다중 기기 동기화 PWA 가계부·자산 트래커**입니다.
 
 GitHub에 코드를 push하면 **GitHub Pages** 또는 **Vercel**로 자동 배포되어 폰·태블릿·PC 어디서든 즉시 최신 버전을 사용할 수 있습니다.
 
 ## 주요 기능
+- **재정 상태 연동 캐릭터 스테이지**: 부채·주간 예산 상태(`happy / steady / warn / danger`)에 따라 캐릭터 표정과 자세가 자동 반응하며, 개인별 이미지·추후 3D 모델(GLB/Spline)로 교체할 수 있는 확장형 `ChagokCharacter` 슬롯 제공
 - **한 줄 자연어 빠른 입력**: `"어제 커피 4.5천 삼성"`처럼 입력하면 날짜·금액·항목·결제수단 자동 채움
 - **문자·명세서 대량 복붙**: 카드 승인 문자·알림·CSV를 여러 줄 붙여넣으면 결제수단·입금/지출·취소·중복까지 자동 분석 후 일괄 저장
 - **월간 소비 달력 & 무지출 챌린지**: 일별 소비 히트맵 + 무지출 데이 카운트
@@ -22,13 +23,11 @@ GitHub에 코드를 push하면 **GitHub Pages** 또는 **Vercel**로 자동 배�
      - 액세스 권한: **모든 사용자**
    - 발급된 웹 앱 URL(`https://script.google.com/macros/s/.../exec`) 복사
 2. **웹앱에 연결**
-   - 라이브 주소(`https://joonchun.github.io/joonmoney/` 또는 Vercel 도메인) 접속
-   - 상단 **[시트 연결]** 클릭 → 웹 앱 URL 붙여넣기 → **연결 테스트 및 저장**
+   - 상단 연결 상태 버튼 클릭 → 웹 앱 URL 붙여넣기 → **연결 테스트 및 저장**
    - *(선택)* **개인 PIN 잠금** 설정으로 내 기기 외 접근 차단
 3. **다른 기기 1탭 공유 & PWA 설치**
    - **[연결 설정 → 다른 기기 빠른 연결 링크 복사]** → 카카오톡 `나에게 보내기` → 폰/태블릿에서 열면 자동 연결
    - 모바일 브라우저에서 **홈 화면에 추가**하면 앱처럼 실행됩니다.
 
-## Vercel 자동 배포 연결 (선택)
-1. [Vercel](https://vercel.com/new)에서 `JoonChun/joonmoney` 리포지토리 선택 → **Deploy** 클릭
-2. 별도 빌드 설정 없이 `main` 브랜치에 push할 때마다 10초 내로 자동 배포됩니다.
+## 커스텀 캐릭터 / 3D 모델 확장
+`character.js`의 `window.ChagokCharacter.registerRenderer(type, renderFn)`을 통해 추후 개인별 3D 모델(`.glb` / Three.js / `<model-viewer>` / Lottie)을 `happy`, `steady`, `warn`, `danger` 4가지 재정 상태 클립에 바로 연결할 수 있습니다.

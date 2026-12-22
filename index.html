@@ -3,19 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="description" content="joonmoney v4 - Google Sheets 기반 실시간 개인 자산·예산·카드실적·ISA·문자 자동파싱 PWA 가계부">
+  <meta name="description" content="차곡(Chagok) - Google Sheets 기반 실시간 개인 자산·예산·카드실적·ISA·문자 자동파싱 PWA 가계부">
   <meta name="theme-color" content="#18181B">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>joonmoney · 개인 자산 &amp; 알잘딱 예산 트래커</title>
+  <title>차곡 · 개인 자산 &amp; 예산 트래커</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&display=swap">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -30,8 +27,14 @@
     <header class="topbar">
       <div class="brand-group">
         <button class="brand-btn" id="brandHomeBtn" type="button" aria-label="홈으로 이동">
-          <span class="brand-mark">J</span>
-          <h1 class="brand-name">joonmoney</h1>
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+              <rect x="3" y="15.5" width="18" height="4.2" rx="2.1" fill="currentColor"/>
+              <rect x="5.2" y="10" width="13.6" height="4.2" rx="2.1" fill="currentColor" opacity="0.82"/>
+              <rect x="7.8" y="4.5" width="8.4" height="4.2" rx="2.1" fill="var(--accent-mark)"/>
+            </svg>
+          </span>
+          <h1 class="brand-name">차곡</h1>
         </button>
         <button class="sync-chip syncing" id="syncChip" type="button" title="구글 시트 연결 및 다중 기기 공유 설정">
           <span class="sync-dot"></span>
@@ -60,79 +63,43 @@
     </header>
 
     <main>
-      <!-- TAB 1: 홈 -->
+      <!-- TAB 1: 홈 (Borderless Companion Stage + Editorial Ledger) -->
       <section class="tab-panel active" id="tab-home" aria-label="홈 요약">
-        <!-- Compact Joonbot Status Strip -->
-        <div class="joon-strip" id="joonStrip">
-          <div class="joon-avatar">
-            <svg class="joon-float" viewBox="0 0 160 175" width="50" height="54" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <defs>
-                <linearGradient id="ceramicBody" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#FFFFFF"/>
-                  <stop offset="65%" stop-color="#F1F5F9"/>
-                  <stop offset="100%" stop-color="#E2E8F0"/>
-                </linearGradient>
-                <linearGradient id="beretNavy" x1="0" y1="0" x2="0.8" y2="1">
-                  <stop offset="0%" stop-color="#334155"/>
-                  <stop offset="100%" stop-color="#0F172A"/>
-                </linearGradient>
-              </defs>
-              <ellipse cx="80" cy="160" rx="32" ry="4" fill="#94A3B8" opacity="0.4"/>
-              <rect x="57" y="138" width="18" height="20" rx="9" fill="url(#ceramicBody)" stroke="#CBD5E1" stroke-width="1"/>
-              <rect x="85" y="138" width="18" height="20" rx="9" fill="url(#ceramicBody)" stroke="#CBD5E1" stroke-width="1"/>
-              <rect x="42" y="96" width="76" height="48" rx="22" fill="url(#ceramicBody)" stroke="#CBD5E1" stroke-width="1"/>
-              <rect x="61" y="111" width="38" height="17" rx="8.5" fill="#18181B"/>
-              <circle id="dot1" cx="71" cy="119.5" r="2.4" fill="#99F6E4"/>
-              <circle id="dot2" cx="80" cy="119.5" r="2.8" fill="#2DD4BF"/>
-              <circle id="dot3" cx="89.5" cy="119.5" r="3.2" fill="#0F766E"/>
-              <rect x="27" y="60" width="11" height="24" rx="5.5" fill="url(#ceramicBody)" stroke="#CBD5E1" stroke-width="1"/>
-              <rect x="122" y="60" width="11" height="24" rx="5.5" fill="url(#ceramicBody)" stroke="#CBD5E1" stroke-width="1"/>
-              <rect x="34" y="34" width="92" height="68" rx="30" fill="url(#ceramicBody)" stroke="#CBD5E1" stroke-width="1"/>
-              <rect x="43" y="45" width="74" height="46" rx="18" fill="#18181B"/>
-              <path d="M53 50 C66 47 93 47 107 52" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.16" fill="none"/>
-              <g id="joonEyes">
-                <path d="M59 69 Q65 63 71 69" stroke="#2DD4BF" stroke-width="3.8" stroke-linecap="round" fill="none"/>
-                <path d="M89 69 Q95 63 101 69" stroke="#2DD4BF" stroke-width="3.8" stroke-linecap="round" fill="none"/>
-              </g>
-              <g transform="translate(86, 30) rotate(13)">
-                <path d="M1 -16 C2 -21 6 -23 8 -20 C6 -18 5 -16 4 -14 Z" fill="#0F172A"/>
-                <path d="M-38 2 C-39 -15 -14 -20 4 -17 C24 -14 40 -7 37 4 C34 11 -35 12 -38 2 Z" fill="url(#beretNavy)" stroke="#334155" stroke-width="0.9"/>
-                <path d="M-35 4 C-18 10 18 10 34 4" stroke="#E2E8F0" stroke-width="1.8" stroke-linecap="round" fill="none" opacity="0.9"/>
-              </g>
-            </svg>
-          </div>
-          <div class="joon-content">
-            <div class="joon-meta-row">
-              <span class="joon-tag" id="joonTag">상태 확인 중</span>
-              <span class="payday-pill num" id="paydayDdayPill">월급날 -</span>
+        <!-- Frameless Financial-State Character Stage -->
+        <div class="char-stage" id="characterStage">
+          <div class="char-stage-meta">
+            <span class="char-state-indicator">
+              <span class="char-state-dot" id="charStateDot"></span>
+              <span class="char-state-label" id="companionTag">상태 확인 중</span>
+            </span>
+            <div class="char-stage-right">
+              <span class="payday-text num" id="paydayDdayPill">월급 -</span>
+              <button type="button" class="char-customize-link" id="openCharacterModalBtn" aria-label="개인 캐릭터 설정">캐릭터 설정</button>
             </div>
-            <p class="joon-headline" id="joonHeadline">데이터를 불러오고 있어요</p>
-            <p class="joon-sub" id="joonSub">잠시만 기다려 주세요.</p>
+          </div>
+
+          <button type="button" class="char-viewport" id="characterViewport" aria-label="캐릭터 상태 및 개인 설정 열기"></button>
+
+          <div class="char-copy">
+            <p class="char-headline" id="companionHeadline">데이터를 불러오고 있어요</p>
+            <p class="char-sub num" id="companionSub">잠시만 기다려 주세요.</p>
           </div>
         </div>
 
-        <!-- 1-Tap Quick Action Strip -->
-        <div class="quick-strip">
-          <button type="button" class="quick-action-btn primary" id="homeQuickAddBtn">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-            <span>빠른 기록</span>
-          </button>
-          <button type="button" class="quick-action-btn" id="homeSmsPasteBtn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1"></rect></svg>
-            <span>문자·명세서 복붙</span>
-          </button>
-        </div>
-
-        <!-- Net Worth Hero -->
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">총 순자산</h2>
-            <span class="badge accent num" id="homeMonthBadge">-</span>
+        <!-- Open Net Worth Hero (Canvas-level, no outer box) -->
+        <div class="networth-hero">
+          <div class="networth-head">
+            <div class="networth-title-wrap">
+              <h2 class="section-eyebrow">총 순자산</h2>
+              <span class="section-sub-date num" id="homeMonthBadge">-</span>
+            </div>
+            <button type="button" class="inline-action-link" id="homeSmsPasteBtn">문자·명세서 복붙 →</button>
           </div>
           <div class="hero-kpi num" id="homeNetWorth">-</div>
           <div class="hero-sub-row num">
             <span>ISA <strong id="homeIsaEval">-</strong></span>
-            <span>기타 소계 <strong id="homeOtherSub">-</strong></span>
+            <span class="hero-sep" aria-hidden="true">·</span>
+            <span>기타 <strong id="homeOtherSub">-</strong></span>
             <span id="homeIsaPnlInline"></span>
           </div>
           <div class="stacked-bar">
@@ -143,77 +110,82 @@
           <div class="stacked-legend num" id="assetLegend"></div>
         </div>
 
-        <!-- Weekly Check-Card Budget + 7-Day Rhythm -->
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">이번 주 체크카드 · 현금 예산</h2>
-            <span class="badge num" id="weekRangeBadge">-</span>
+        <!-- Weekly Check-Card Budget + Bare 7-Day Rhythm -->
+        <div class="home-section">
+          <div class="section-head">
+            <h2 class="section-title">이번 주 체크카드 · 현금 예산</h2>
+            <span class="section-meta num" id="weekRangeBadge">-</span>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
-            <div class="tile-val num" style="font-size:22px;" id="homeWeeklyRemain">-</div>
-            <div class="tile-meta num" style="margin-top:0;" id="homeWeeklyUsedMeta">-</div>
+          <div class="weekly-main-row">
+            <div class="weekly-remain num" id="homeWeeklyRemain">-</div>
+            <div class="weekly-daily num" id="weekDailySafe">-</div>
           </div>
-          <div style="margin-top:10px;">
-            <div class="prog-track">
+          <div class="weekly-prog-wrap">
+            <div class="prog-track thin">
               <div class="prog-fill ink" id="weekBar" style="width:0%"></div>
             </div>
             <div class="prog-meta num">
-              <span id="weekDailySafe">-</span>
+              <span id="homeWeeklyUsedMeta">-</span>
               <span id="weekPctLabel">0%</span>
             </div>
           </div>
-          <div class="week-bars" id="weekDailyBars"></div>
+          <div class="week-bars bare" id="weekDailyBars"></div>
         </div>
 
-        <!-- Month Actual Expense vs Savings -->
-        <div class="grid-2">
-          <div class="kpi-tile">
-            <div class="tile-label">
-              <span>당월 지출</span>
-              <span class="badge num" id="momDeltaBadge">-</span>
+        <!-- Unified Bankbook List (Month Expense / Savings / Revolving / CMA) -->
+        <div class="home-section bankbook-list" aria-label="월간 핵심 지표">
+          <div class="bank-row">
+            <div class="bank-row-left">
+              <span class="bank-row-title">당월 지출</span>
+              <span class="bank-row-sub num" id="homeMonthExpSub">변동 - · 고정 -</span>
             </div>
-            <div class="tile-val num" id="homeMonthExp">-</div>
-            <div class="tile-meta num" id="homeMonthExpSub">변동 - · 고정 -</div>
-          </div>
-          <div class="kpi-tile">
-            <div class="tile-label">
-              <span>저축 · 상환</span>
-              <span class="badge save">지출 제외</span>
+            <div class="bank-row-right num">
+              <span class="bank-row-val" id="homeMonthExp">-</span>
+              <span class="bank-row-delta" id="momDeltaBadge">-</span>
             </div>
-            <div class="tile-val save num" id="homeMonthSave">-</div>
-            <div class="tile-meta num" id="homeMonthIncomeSub">소득 -</div>
           </div>
-        </div>
 
-        <!-- Revolving & CMA Goal Trackers -->
-        <div class="grid-2">
-          <div class="kpi-tile">
-            <div class="tile-label">
-              <span>리볼빙 잔액</span>
-              <span class="badge neg num" id="revolvingMonthsBadge">-</span>
+          <div class="bank-row">
+            <div class="bank-row-left">
+              <span class="bank-row-title">저축 · 상환</span>
+              <span class="bank-row-sub num" id="homeMonthIncomeSub">소득 - · 지출 제외</span>
             </div>
-            <div class="tile-val neg num" id="homeRevolving">-</div>
-            <div class="tile-meta num" id="homeRevolvingMeta">-</div>
+            <div class="bank-row-right num">
+              <span class="bank-row-val save" id="homeMonthSave">-</span>
+              <span class="bank-row-delta muted">지출 제외</span>
+            </div>
           </div>
-          <div class="kpi-tile">
-            <div class="tile-label">
-              <span>CMA 비상금</span>
-              <span class="badge pos num" id="cmaPctBadge">0%</span>
+
+          <div class="bank-row">
+            <div class="bank-row-left">
+              <span class="bank-row-title">리볼빙 잔액</span>
+              <span class="bank-row-sub num" id="homeRevolvingMeta">-</span>
             </div>
-            <div class="tile-val num" id="homeCmaNow">-</div>
-            <div style="margin-top:8px;">
-              <div class="prog-track" style="height:6px;">
+            <div class="bank-row-right num">
+              <span class="bank-row-val neg" id="homeRevolving">-</span>
+              <span class="bank-row-delta muted" id="revolvingMonthsBadge">-</span>
+            </div>
+          </div>
+
+          <div class="bank-row">
+            <div class="bank-row-left">
+              <span class="bank-row-title">CMA 비상금</span>
+              <span class="bank-row-sub num" id="homeCmaGoalMeta">목표 -</span>
+              <div class="prog-track micro">
                 <div class="prog-fill pos" id="cmaBar" style="width:0%"></div>
               </div>
-              <div class="tile-meta num" id="homeCmaGoalMeta">목표 -</div>
+            </div>
+            <div class="bank-row-right num">
+              <span class="bank-row-val" id="homeCmaNow">-</span>
+              <span class="bank-row-delta pos" id="cmaPctBadge">0%</span>
             </div>
           </div>
         </div>
 
         <!-- Card Performance Tracker -->
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title" id="cardPerfTitle">카드별 실적</h2>
+        <div class="home-section">
+          <div class="section-head">
+            <h2 class="section-title" id="cardPerfTitle">카드별 실적</h2>
             <label class="toggle-switch">
               <input type="checkbox" id="autopayToggle" checked>
               <span>자동납부 포함</span>
@@ -788,6 +760,89 @@
     </div>
   </div>
 
+  <!-- MODAL 6: Personal Character & Future 3D Model Slot Settings -->
+  <div class="modal-backdrop" id="characterModal" role="dialog" aria-modal="true" aria-labelledby="characterSheetTitle">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="characterSheetTitle">개인 캐릭터 설정</h2>
+        <button class="sheet-close" type="button" data-close-modal="characterModal" aria-label="닫기">×</button>
+      </div>
+      <p class="tile-meta" style="margin:0 0 14px;">기본 모습만 표시되며, 실제 재정 상태 변화에 따라 홈 화면에서 자연스럽게 반응합니다.</p>
+
+      <!-- Default Idle Preview Only (state reactions stay hidden until triggered) -->
+      <div class="char-preview-stage">
+        <div class="char-preview-viewport" id="charModalPreview"></div>
+      </div>
+
+      <form id="characterForm">
+        <div class="char-preset-grid" id="charPresetGrid"></div>
+
+        <div class="form-grid" style="margin-top:14px;">
+          <div class="field full">
+            <label for="charNameInput">캐릭터 이름 (선택)</label>
+            <input type="text" id="charNameInput" maxlength="20" placeholder="비워두면 상태만 깔끔하게 표시">
+          </div>
+        </div>
+
+        <!-- Custom Image / Future 3D Model Panel (shown when 'custom' preset is chosen) -->
+        <div id="charCustomPanel" class="settings-section" style="display:none;">
+          <div class="settings-section-title">
+            <span>내 캐릭터 이미지 업로드 (투명 PNG 권장)</span>
+            <button type="button" class="mini-add-btn" id="clearCustomImagesBtn">초기화</button>
+          </div>
+          <p class="tile-meta" style="margin:0 0 10px;">기본 이미지를 등록하거나, 추후 재정 상태별 이미지·3D 모델을 연결할 수 있습니다.</p>
+          <div class="char-upload-grid">
+            <label class="char-upload-btn" style="grid-column:1 / -1;">
+              <span class="char-upload-label">기본 이미지</span>
+              <span class="char-upload-status" id="uploadStatus-default">선택</span>
+              <input type="file" accept="image/*" data-char-upload="default" hidden>
+            </label>
+          </div>
+
+          <details class="char-advanced-details">
+            <summary>상태별 이미지 개별 등록 (선택)</summary>
+            <div class="char-upload-grid" style="margin-top:8px;">
+              <label class="char-upload-btn">
+                <span class="char-upload-label">부채 제로</span>
+                <span class="char-upload-status" id="uploadStatus-happy">선택</span>
+                <input type="file" accept="image/*" data-char-upload="happy" hidden>
+              </label>
+              <label class="char-upload-btn">
+                <span class="char-upload-label">안정 순항</span>
+                <span class="char-upload-status" id="uploadStatus-steady">선택</span>
+                <input type="file" accept="image/*" data-char-upload="steady" hidden>
+              </label>
+              <label class="char-upload-btn">
+                <span class="char-upload-label">한도 초과</span>
+                <span class="char-upload-status" id="uploadStatus-warn">선택</span>
+                <input type="file" accept="image/*" data-char-upload="warn" hidden>
+              </label>
+              <label class="char-upload-btn">
+                <span class="char-upload-label">집중 상환</span>
+                <span class="char-upload-status" id="uploadStatus-danger">선택</span>
+                <input type="file" accept="image/*" data-char-upload="danger" hidden>
+              </label>
+            </div>
+          </details>
+
+          <div class="settings-section" style="margin-top:14px;">
+            <div class="settings-section-title"><span>추후 3D 모델링 연동 슬롯 (GLB / Spline)</span></div>
+            <div class="form-grid">
+              <div class="field full">
+                <label for="charModel3dUrl">3D 모델 URL (선택)</label>
+                <input type="url" id="charModel3dUrl" placeholder="https://.../my-character.glb">
+              </div>
+            </div>
+            <p class="tile-meta" style="margin:6px 0 0;"><code>ChagokCharacter.registerRenderer('model3d', ...)</code> 훅을 통해 개인별 3D 모델과 상태 클립을 그대로 연결할 수 있습니다.</p>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary">캐릭터 저장</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Custom Confirm Dialog -->
   <div class="dialog-backdrop" id="confirmDialog" role="alertdialog" aria-modal="true">
     <div class="dialog-card">
@@ -802,6 +857,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="./character.js"></script>
   <script src="./parser.js"></script>
   <script src="./api.js"></script>
   <script src="./app.js"></script>

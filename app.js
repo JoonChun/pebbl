@@ -1,5 +1,5 @@
 /**
- * joonmoney v4 Application Controller
+ * 차곡 (Chagok) Application Controller
  */
 (function () {
   'use strict';
@@ -8,7 +8,7 @@
   const AUTOPAY_PREF_KEY = 'joonmoney_include_autopay_v4';
   const THEME_PREF_KEY = 'joonmoney_theme_v4';
   const PAYDAY_CHECK_PREFIX = 'joonmoney_payday_checks_';
-  const DONUT_COLORS = ['#0F766E', '#0284C7', '#D97706', '#059669', '#64748B', '#18181B'];
+  const DONUT_COLORS = ['#385E58', '#3B5F7A', '#8F602B', '#4F7762', '#6B7280', '#27272A'];
 
   let appData = null;
   let loadedOlderMonths = {};
@@ -25,6 +25,8 @@
   let smsDraftItems = [];
   let toastTimer = null;
   let pendingConfirmCallback = null;
+  let currentFinancialState = 'steady';
+  let charModalDraft = null;
 
   let includeAutoPay = (function () {
     try {
@@ -93,6 +95,12 @@
       icon.innerHTML = theme === 'dark'
         ? '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>'
         : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
+    }
+    if (window.ChagokCharacter) {
+      const vp = document.getElementById('characterViewport');
+      if (vp) ChagokCharacter.render(vp, currentFinancialState, { size: 128 });
+      const modalPv = document.getElementById('charModalPreview');
+      if (modalPv && charModalDraft) ChagokCharacter.render(modalPv, 'steady', { size: 112, config: charModalDraft });
     }
   }
 
@@ -249,7 +257,7 @@
       selectedMonth = data.expenses.monthSummary.month;
     }
     document.getElementById('autopayToggle').checked = includeAutoPay;
-    renderJoonStrip(data);
+    renderCompanionStage(data);
     renderHome(data);
     renderCardPerformance(data);
     renderLedgerTab(data);
@@ -260,7 +268,7 @@
 
   /* ---------------- Tab 1: Home ---------------- */
 
-  function renderJoonStrip(data) {
+  function renderCompanionStage(data) {
     const rev = data.totals.revolvingBalance;
     const revThresh = data.totals.revolvingAlertThreshold || 2000000;
     const revPlan = data.totals.revolvingPlannedPay || 0;
@@ -269,45 +277,60 @@
     const isOver = wk > wkLimit;
     const cd = data.paydayCountdown || { shortLabel: '-', daysLeft: 0 };
 
-    const strip = document.getElementById('joonStrip');
-    const tag = document.getElementById('joonTag');
-    const head = document.getElementById('joonHeadline');
-    const sub = document.getElementById('joonSub');
+    const dot = document.getElementById('charStateDot');
+    const tag = document.getElementById('companionTag');
+    const head = document.getElementById('companionHeadline');
+    const sub = document.getElementById('companionSub');
     const pill = document.getElementById('paydayDdayPill');
-    const eyes = document.getElementById('joonEyes');
-    const d1 = document.getElementById('dot1'), d2 = document.getElementById('dot2'), d3 = document.getElementById('dot3');
+    const viewport = document.getElementById('characterViewport');
 
-    pill.textContent = cd.daysLeft === 0 ? '오늘 월급날!' : '월급 ' + cd.shortLabel + ' · D-' + cd.daysLeft;
-    strip.classList.remove('state-happy', 'state-warn', 'state-danger');
+    pill.textContent = cd.daysLeft === 0 ? '오늘 월급날' : '월급 ' + cd.shortLabel + ' · D-' + cd.daysLeft;
+    dot.classList.remove('happy', 'warn', 'danger');
     tag.classList.remove('happy', 'warn', 'danger');
 
+    let stateKey = 'steady';
+    let stateLabel = '안정 순항 중';
+
     if (rev === 0 && !isOver) {
-      strip.classList.add('state-happy'); tag.classList.add('happy');
-      tag.textContent = '준봇 · 부채 제로 순항';
+      stateKey = 'happy';
+      stateLabel = '부채 제로 순항';
+      dot.classList.add('happy');
+      tag.classList.add('happy');
       head.textContent = '리볼빙 완납! 평시 저축 모드예요';
-      sub.textContent = '이번 주 체크카드 잔여 예산 ' + fmtWon(wkLimit - wk) + ' 남았어요.';
-      eyes.innerHTML = '<path d="M58 68 Q65 59 72 68" stroke="#34D399" stroke-width="3.8" stroke-linecap="round" fill="none"/><path d="M88 68 Q95 59 102 68" stroke="#34D399" stroke-width="3.8" stroke-linecap="round" fill="none"/>';
-      d1.setAttribute('fill', '#A7F3D0'); d2.setAttribute('fill', '#34D399'); d3.setAttribute('fill', '#059669');
+      sub.textContent = '이번 주 체크카드 잔여 ' + fmtWon(wkLimit - wk);
     } else if (isOver) {
-      strip.classList.add('state-warn'); tag.classList.add('warn');
-      tag.textContent = '준봇 · 주간 한도 초과';
-      head.textContent = '이번 주 체크카드가 ' + fmtWon(wk - wkLimit) + ' 초과됐어요';
-      sub.textContent = rev > 0 ? '일요일까지 지출을 멈추고 ' + cd.shortLabel + ' 상환 계획을 지켜봐요.' : '일요일까지 소비 속도만 잠깐 늦추면 회복할 수 있어요.';
-      eyes.innerHTML = '<line x1="59" y1="67" x2="71" y2="67" stroke="#FBBF24" stroke-width="3.8" stroke-linecap="round"/><line x1="89" y1="67" x2="101" y2="67" stroke="#FBBF24" stroke-width="3.8" stroke-linecap="round"/>';
-      d1.setAttribute('fill', '#FDE68A'); d2.setAttribute('fill', '#FBBF24'); d3.setAttribute('fill', '#D97706');
+      stateKey = 'warn';
+      stateLabel = '주간 한도 초과';
+      dot.classList.add('warn');
+      tag.classList.add('warn');
+      head.textContent = '이번 주 체크카드가 ' + fmtWon(wk - wkLimit) + ' 넘었어요';
+      sub.textContent = rev > 0
+        ? '일요일까지 소비를 멈추면 ' + cd.shortLabel + ' 상환 계획을 지킬 수 있어요'
+        : '일요일까지 소비 속도만 늦추면 회복할 수 있어요';
     } else if (rev > revThresh) {
-      strip.classList.add('state-danger'); tag.classList.add('danger');
-      tag.textContent = '준봇 · 집중 상환 모드';
-      head.textContent = '리볼빙 원금 ' + fmtWon(rev) + ' 집중 방어 중';
-      sub.textContent = revPlan > 0 ? cd.shortLabel + ' 월급날 ' + fmtWon(revPlan) + ' 즉시결제 예정 · 주간 잔여 ' + fmtWon(wkLimit - wk) : '신규 신용결제를 줄이고 원금부터 낮춰봐요.';
-      eyes.innerHTML = '<circle cx="65" cy="67" r="5" fill="none" stroke="#F87171" stroke-width="3.2"/><circle cx="95" cy="67" r="5" fill="none" stroke="#F87171" stroke-width="3.2"/>';
-      d1.setAttribute('fill', '#FECACA'); d2.setAttribute('fill', '#F87171'); d3.setAttribute('fill', '#DC2626');
+      stateKey = 'danger';
+      stateLabel = '집중 상환 중';
+      dot.classList.add('danger');
+      tag.classList.add('danger');
+      head.textContent = '리볼빙 원금 ' + fmtCompactWon(rev) + '원 집중 방어 중';
+      sub.textContent = revPlan > 0
+        ? cd.shortLabel + ' ' + fmtCompactWon(revPlan) + ' 즉시결제 예정 · 주간 잔여 ' + fmtWon(wkLimit - wk)
+        : '신규 신용결제를 줄이고 원금부터 낮춰봐요';
     } else {
-      tag.textContent = '준봇 · 안정 관리 중';
+      stateKey = 'steady';
+      stateLabel = '안정 순항 중';
       head.textContent = '이번 주 체크카드 ' + fmtWon(wkLimit - wk) + ' 남았어요';
-      sub.textContent = rev > 0 ? '리볼빙 잔액 ' + fmtWon(rev) + ' · 꾸준히 줄어들고 있어요.' : 'CMA 목표까지 ' + fmtWon(Math.max(0, (data.totals.cmaGoal || 3000000) - data.totals.cmaBalance)) + ' 남았어요.';
-      eyes.innerHTML = '<path d="M59 69 Q65 63 71 69" stroke="#2DD4BF" stroke-width="3.8" stroke-linecap="round" fill="none"/><path d="M89 69 Q95 63 101 69" stroke="#2DD4BF" stroke-width="3.8" stroke-linecap="round" fill="none"/>';
-      d1.setAttribute('fill', '#99F6E4'); d2.setAttribute('fill', '#2DD4BF'); d3.setAttribute('fill', '#0F766E');
+      sub.textContent = rev > 0
+        ? '리볼빙 잔액 ' + fmtWon(rev) + ' · 꾸준히 줄어들고 있어요'
+        : 'CMA 목표까지 ' + fmtWon(Math.max(0, (data.totals.cmaGoal || 3000000) - data.totals.cmaBalance)) + ' 남았어요';
+    }
+
+    currentFinancialState = stateKey;
+    const charCfg = window.ChagokCharacter ? ChagokCharacter.getConfig() : null;
+    tag.textContent = (charCfg && charCfg.name) ? (charCfg.name + ' · ' + stateLabel) : stateLabel;
+
+    if (window.ChagokCharacter && viewport) {
+      ChagokCharacter.render(viewport, stateKey, { size: 128, config: charCfg });
     }
   }
 
@@ -316,13 +339,14 @@
     const ms = data.expenses.monthSummary;
     const pms = data.expenses.prevMonthSummary || { expense: 0 };
 
-    document.getElementById('homeMonthBadge').textContent = ms.month + ' 기준';
+    document.getElementById('homeMonthBadge').textContent = String(ms.month || '').replace('-', '.');
     document.getElementById('homeNetWorth').textContent = fmtWon(t.netWorth);
     document.getElementById('homeIsaEval').textContent = fmtWon(t.isaLinkedTotal);
     document.getElementById('homeOtherSub').textContent = fmtWon(t.otherSubtotal);
 
     const pnl = data.isa.summary.totalProfitLoss;
-    document.getElementById('homeIsaPnlInline').innerHTML = 'ISA 손익 <strong class="' + (pnl >= 0 ? 'pos' : 'neg') + '">' + fmtSignedWon(pnl) + ' (' + fmtPct(data.isa.summary.totalReturnRate) + ')</strong>';
+    document.getElementById('homeIsaPnlInline').innerHTML =
+      '<span>ISA 손익 <strong class="' + (pnl >= 0 ? 'pos' : 'neg') + '">' + fmtSignedWon(pnl) + ' (' + fmtPct(data.isa.summary.totalReturnRate) + ')</strong></span>';
 
     const posOther = (data.accounts || []).reduce(function (a, x) { return a + (x.amount > 0 ? x.amount : 0); }, 0);
     const absDebt = (data.accounts || []).reduce(function (a, x) { return a + (x.amount < 0 ? Math.abs(x.amount) : 0); }, 0);
@@ -346,13 +370,16 @@
 
     const remainEl = document.getElementById('homeWeeklyRemain');
     remainEl.textContent = wkRemain >= 0 ? fmtWon(wkRemain) + ' 남음' : fmtWon(Math.abs(wkRemain)) + ' 초과';
-    remainEl.className = 'tile-val num ' + (wkRemain < 0 ? 'neg' : wkPct >= 80 ? 'warn' : '');
+    remainEl.className = 'weekly-remain num ' + (wkRemain < 0 ? 'neg' : wkPct >= 80 ? 'warn' : '');
     document.getElementById('homeWeeklyUsedMeta').textContent = fmtWon(wk) + ' / ' + fmtWon(wkLimit);
-    document.getElementById('weekRangeBadge').textContent = data.weekRange.start.slice(5) + ' ~ ' + data.weekRange.end.slice(5);
+    document.getElementById('weekRangeBadge').textContent =
+      data.weekRange.start.slice(5).replace('-', '.') + ' - ' + data.weekRange.end.slice(5).replace('-', '.');
     document.getElementById('weekPctLabel').textContent = wkPct + '%';
 
     const safePerDay = wkRemain > 0 ? Math.floor(wkRemain / daysLeft) : 0;
-    document.getElementById('weekDailySafe').textContent = wkRemain > 0 ? '남은 ' + daysLeft + '일 · 하루 권장 ' + fmtWon(safePerDay) : '이번 주 한도 초과 (체크·현금 기준)';
+    document.getElementById('weekDailySafe').textContent = wkRemain > 0
+      ? '하루 권장 ' + fmtWon(safePerDay)
+      : '주간 한도 초과';
 
     const wkBar = document.getElementById('weekBar');
     wkBar.style.width = Math.min(100, Math.max(0, wkPct)) + '%';
@@ -361,44 +388,46 @@
     const daysArr = (data.weekRange && data.weekRange.days) || [];
     const maxDay = Math.max.apply(null, [20000].concat(daysArr.map(function (d) { return d.amount; })));
     document.getElementById('weekDailyBars').innerHTML = daysArr.map(function (d) {
-      const h = d.amount > 0 ? Math.max(18, Math.round((d.amount / maxDay) * 100)) : 10;
+      const h = d.amount > 0 ? Math.max(20, Math.round((d.amount / maxDay) * 100)) : 10;
       const stickCls = d.amount > wkLimit * 0.35 ? 'over' : (d.isToday ? 'today' : (d.amount > 0 ? 'has-val' : ''));
       return '<div class="week-bar-col" title="' + esc(d.date + ': ' + fmtWon(d.amount)) + '"><div class="week-bar-stick ' + stickCls + '" style="height:' + h + '%"></div><span class="week-bar-day ' + (d.isToday ? 'today' : '') + '">' + esc(d.label) + '</span></div>';
     }).join('');
 
-    // Month Expense & Savings
+    // Unified Bankbook Rows: Month Expense, Savings, Revolving, CMA
     document.getElementById('homeMonthExp').textContent = fmtWon(ms.expense);
     document.getElementById('homeMonthExpSub').textContent = '변동 ' + fmtCompactWon(ms.variable) + ' · 고정 ' + fmtCompactWon(ms.fixed);
 
-    const momBadge = document.getElementById('momDeltaBadge');
+    const momDelta = document.getElementById('momDeltaBadge');
     if (pms.expense > 0) {
       const diffPct = Math.round(((ms.expense - pms.expense) / pms.expense) * 100);
-      momBadge.textContent = '전월 ' + (diffPct > 0 ? '+' : '') + diffPct + '%';
-      momBadge.className = 'badge num ' + (diffPct > 5 ? 'neg' : diffPct < -5 ? 'pos' : '');
+      momDelta.textContent = '전월 대비 ' + (diffPct > 0 ? '+' : '') + diffPct + '%';
+      momDelta.className = 'bank-row-delta num ' + (diffPct > 5 ? 'neg' : diffPct < -5 ? 'pos' : 'muted');
     } else {
-      momBadge.textContent = '당월 기준';
-      momBadge.className = 'badge';
+      momDelta.textContent = '당월 기준';
+      momDelta.className = 'bank-row-delta muted';
     }
 
     document.getElementById('homeMonthSave').textContent = fmtWon(ms.saving || 0);
     document.getElementById('homeMonthIncomeSub').textContent = '소득 ' + fmtWon(ms.income);
 
-    // Revolving & CMA
     const rev = t.revolvingBalance;
     const revPlan = t.revolvingPlannedPay || 0;
     const revEl = document.getElementById('homeRevolving');
     revEl.textContent = rev === 0 ? '0원' : '-' + fmtWon(rev);
-    revEl.className = 'tile-val num ' + (rev === 0 ? 'pos' : 'neg');
+    revEl.className = 'bank-row-val num ' + (rev === 0 ? 'pos' : 'neg');
 
-    const revBadge = document.getElementById('revolvingMonthsBadge');
+    const revDelta = document.getElementById('revolvingMonthsBadge');
     if (rev === 0) {
-      revBadge.textContent = '완납 ✓'; revBadge.className = 'badge pos';
+      revDelta.textContent = '완납';
+      revDelta.className = 'bank-row-delta pos';
       document.getElementById('homeRevolvingMeta').textContent = '부채 상환 완료';
     } else if (revPlan > 0) {
-      revBadge.textContent = '약 ' + Math.ceil(rev / revPlan) + '개월'; revBadge.className = 'badge neg num';
+      revDelta.textContent = '완납까지 약 ' + Math.ceil(rev / revPlan) + '개월';
+      revDelta.className = 'bank-row-delta muted num';
       document.getElementById('homeRevolvingMeta').textContent = (data.paydayCountdown ? data.paydayCountdown.shortLabel : '월급날') + ' -' + fmtCompactWon(revPlan) + ' 예정';
     } else {
-      revBadge.textContent = '진행 중'; revBadge.className = 'badge warn';
+      revDelta.textContent = '상환 진행 중';
+      revDelta.className = 'bank-row-delta warn';
       document.getElementById('homeRevolvingMeta').textContent = '설정에서 월 상환액 입력';
     }
 
@@ -406,15 +435,15 @@
     const cmaGoal = t.cmaGoal || 3000000;
     const cmaPct = Math.max(0, Math.min(100, (cma / cmaGoal) * 100));
     document.getElementById('homeCmaNow').textContent = fmtWon(cma);
-    document.getElementById('cmaPctBadge').textContent = cmaPct.toFixed(1) + '%';
+    document.getElementById('cmaPctBadge').textContent = cmaPct.toFixed(1) + '% 달성';
     document.getElementById('cmaBar').style.width = cmaPct.toFixed(1) + '%';
     document.getElementById('homeCmaGoalMeta').textContent = '목표 ' + fmtCompactWon(cmaGoal) + (t.cmaPlannedAdd > 0 ? ' · +' + fmtCompactWon(t.cmaPlannedAdd) + ' 예정' : '');
   }
 
   function renderCardPerformance(data) {
     const cp = data && data.cardPerformance;
-    const targetTitle = data && data.settings ? fmtCompactWon(data.settings.cardTarget) + '원' : '30만 원';
-    document.getElementById('cardPerfTitle').textContent = '카드별 실적 (목표 ' + targetTitle + ')';
+    const targetTitle = data && data.settings ? fmtCompactWon(data.settings.cardTarget) + '원' : '30만원';
+    document.getElementById('cardPerfTitle').textContent = '카드 실적 · 목표 ' + targetTitle;
     const listEl = document.getElementById('homeCardPerfList');
     if (!cp) { listEl.innerHTML = '<div class="empty-state">새로고침하여 카드 실적을 불러와 주세요.</div>'; return; }
 
@@ -426,13 +455,28 @@
       const total = includeAutoPay ? logged + remAuto : logged;
       const pct = Math.max(0, Math.min(100, (total / target) * 100));
       const achieved = total >= target;
-      const badge = achieved ? '<span class="badge pos">실적 달성 ✓</span>' : '<span class="badge num">남은 ' + fmtWon(Math.max(0, target - total)) + '</span>';
+      const remText = achieved
+        ? '<span class="card-perf-rem achieved">실적 달성</span>'
+        : '<span class="card-perf-rem num">남은 ' + fmtWon(Math.max(0, target - total)) + '</span>';
       const barCls = achieved ? 'pos' : (card.key === 'hyundai' ? 'warn' : 'ink');
-      const chips = (card.autoPayItems || []).map(function (a) {
-        return '<span class="autopay-chip ' + (a.matched ? 'matched' : '') + '">' + esc(a.name) + ' ' + fmtCompactWon(a.amount) + ' · ' + (a.matched ? '반영됨' : (includeAutoPay ? '예정' : '제외')) + '</span>';
-      }).join('');
+      const autoSummary = (card.autoPayItems || []).map(function (a) {
+        const statusTxt = a.matched ? '반영' : (includeAutoPay ? '예정' : '제외');
+        const cls = a.matched ? 'matched-item' : '';
+        return '<span class="' + cls + '">' + esc(a.name) + ' ' + fmtCompactWon(a.amount) + '(' + statusTxt + ')</span>';
+      }).join(' · ');
 
-      return '<div class="card-perf-block"><div class="card-perf-top"><div><span class="card-perf-title">' + esc(card.title) + '</span><span class="card-perf-due">' + esc(card.billingDay) + '</span></div>' + badge + '</div><div class="card-perf-nums num"><span class="card-perf-big">' + fmtWon(total) + '</span><span class="tile-meta" style="margin:0;">기록 ' + fmtWon(logged) + ' (' + Math.round((total / target) * 100) + '%)</span></div><div class="prog-track"><div class="prog-fill ' + barCls + '" style="width:' + pct.toFixed(1) + '%"></div></div>' + (chips ? '<div class="autopay-chips">' + chips + '</div>' : '') + (card.note ? '<div class="card-note">' + esc(card.note) + '</div>' : '') + '</div>';
+      return '<div class="card-perf-block">' +
+        '<div class="card-perf-top">' +
+          '<div><span class="card-perf-title">' + esc(card.title) + '</span><span class="card-perf-due">' + esc(card.billingDay) + '</span></div>' +
+          '<div class="card-perf-amt num">' + fmtWon(total) + '<span class="card-perf-target">/ ' + fmtCompactWon(target) + '</span></div>' +
+        '</div>' +
+        '<div class="prog-track thin"><div class="prog-fill ' + barCls + '" style="width:' + pct.toFixed(1) + '%"></div></div>' +
+        '<div class="card-perf-subrow">' +
+          '<div class="autopay-inline">' + (autoSummary || ('기록 ' + fmtWon(logged))) + '</div>' +
+          remText +
+        '</div>' +
+        (card.note ? '<div class="card-note">' + esc(card.note) + '</div>' : '') +
+      '</div>';
     }).join('');
   }
 
@@ -1061,6 +1105,74 @@
     openModal('connectModal');
   }
 
+  /* ---------------- Personal Character Modal ---------------- */
+
+  function refreshCharacterModalUi() {
+    if (!window.ChagokCharacter || !charModalDraft) return;
+    const grid = document.getElementById('charPresetGrid');
+    if (grid) {
+      grid.innerHTML = ChagokCharacter.PRESETS.map(function (p) {
+        const active = charModalDraft.preset === p.id ? ' active' : '';
+        return '<button type="button" class="char-preset-card' + active + '" data-char-preset="' + esc(p.id) + '">' +
+          '<span class="char-preset-name">' + esc(p.name) + '</span>' +
+          '<span class="char-preset-desc">' + esc(p.desc) + '</span>' +
+        '</button>';
+      }).join('');
+    }
+    const customPanel = document.getElementById('charCustomPanel');
+    if (customPanel) customPanel.style.display = charModalDraft.preset === 'custom' ? 'block' : 'none';
+
+    ['default', 'happy', 'steady', 'warn', 'danger'].forEach(function (k) {
+      const st = document.getElementById('uploadStatus-' + k);
+      if (!st) return;
+      const has = !!(charModalDraft.customImages && charModalDraft.customImages[k]);
+      st.textContent = has ? '등록됨' : '선택';
+      st.classList.toggle('uploaded', has);
+    });
+
+    const previewEl = document.getElementById('charModalPreview');
+    if (previewEl) {
+      ChagokCharacter.render(previewEl, 'steady', { size: 112, config: charModalDraft });
+    }
+  }
+
+  function openCharacterModal() {
+    if (!window.ChagokCharacter) return;
+    charModalDraft = JSON.parse(JSON.stringify(ChagokCharacter.getConfig()));
+    const nameInput = document.getElementById('charNameInput');
+    const urlInput = document.getElementById('charModel3dUrl');
+    if (nameInput) nameInput.value = charModalDraft.name || '';
+    if (urlInput) urlInput.value = (charModalDraft.model3d && charModalDraft.model3d.url) || '';
+    refreshCharacterModalUi();
+    openModal('characterModal');
+  }
+
+  function resizeUploadedImage(file, maxSize, cb) {
+    const reader = new FileReader();
+    reader.onload = function (ev) {
+      const img = new Image();
+      img.onload = function () {
+        const scale = Math.min(1, maxSize / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        try {
+          cb(canvas.toDataURL('image/png'));
+        } catch (err) {
+          cb(ev.target.result);
+        }
+      };
+      img.onerror = function () { showToast('이미지 파일을 읽을 수 없습니다.', true); };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
   /* ---------------- Event Wiring ---------------- */
 
   function bindEvents() {
@@ -1071,8 +1183,66 @@
     document.getElementById('syncChip').addEventListener('click', openConnectModal);
     document.getElementById('openConnectBannerBtn').addEventListener('click', openConnectModal);
 
+    const openCharBtn = document.getElementById('openCharacterModalBtn');
+    if (openCharBtn) openCharBtn.addEventListener('click', openCharacterModal);
+    const charViewport = document.getElementById('characterViewport');
+    if (charViewport) charViewport.addEventListener('click', openCharacterModal);
+
+    const charPresetGrid = document.getElementById('charPresetGrid');
+    if (charPresetGrid) {
+      charPresetGrid.addEventListener('click', function (e) {
+        const card = e.target.closest('[data-char-preset]');
+        if (!card || !charModalDraft) return;
+        charModalDraft.preset = card.getAttribute('data-char-preset');
+        refreshCharacterModalUi();
+      });
+    }
+
+    document.querySelectorAll('[data-char-upload]').forEach(function (input) {
+      input.addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file || !charModalDraft) return;
+        const slot = input.getAttribute('data-char-upload');
+        resizeUploadedImage(file, 320, function (dataUrl) {
+          charModalDraft.customImages[slot] = dataUrl;
+          charModalDraft.preset = 'custom';
+          refreshCharacterModalUi();
+          showToast('이미지를 미리보기에 반영했습니다.');
+        });
+        input.value = '';
+      });
+    });
+
+    const clearCustomBtn = document.getElementById('clearCustomImagesBtn');
+    if (clearCustomBtn) {
+      clearCustomBtn.addEventListener('click', function () {
+        if (!charModalDraft) return;
+        charModalDraft.customImages = { default: '', happy: '', steady: '', warn: '', danger: '' };
+        refreshCharacterModalUi();
+        showToast('등록된 이미지를 초기화했습니다.');
+      });
+    }
+
+    const charForm = document.getElementById('characterForm');
+    if (charForm) {
+      charForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!window.ChagokCharacter || !charModalDraft) return;
+        const nameInput = document.getElementById('charNameInput');
+        const urlInput = document.getElementById('charModel3dUrl');
+        charModalDraft.name = nameInput ? nameInput.value.trim() : '';
+        charModalDraft.model3d = charModalDraft.model3d || { url: '', clips: {} };
+        charModalDraft.model3d.url = urlInput ? urlInput.value.trim() : '';
+        ChagokCharacter.saveConfig(charModalDraft);
+        if (appData) renderCompanionStage(appData);
+        closeModal('characterModal');
+        showToast('캐릭터 설정을 저장했습니다.');
+      });
+    }
+
     document.getElementById('openQuickAddBtn').addEventListener('click', function () { openQuickAddModal(); });
-    document.getElementById('homeQuickAddBtn').addEventListener('click', function () { openQuickAddModal(); });
+    const homeQuickAddBtn = document.getElementById('homeQuickAddBtn');
+    if (homeQuickAddBtn) homeQuickAddBtn.addEventListener('click', function () { openQuickAddModal(); });
     document.getElementById('homeSmsPasteBtn').addEventListener('click', openSmsModal);
     document.getElementById('ledgerSmsBtn').addEventListener('click', openSmsModal);
     document.getElementById('openSmsFromEntryBtn').addEventListener('click', openSmsModal);
@@ -1134,7 +1304,7 @@
     document.getElementById('exportCsvBtn').addEventListener('click', function () {
       const items = getSelectedMonthItems();
       if (!items.length) { showToast('내보낼 내역이 없습니다.', true); return; }
-      JoonAPI.exportCsv(items, 'joonmoney_' + selectedMonth + '.csv');
+      JoonAPI.exportCsv(items, 'chagok_' + selectedMonth + '.csv');
       showToast(selectedMonth + ' CSV 파일을 다운로드했습니다.');
     });
 

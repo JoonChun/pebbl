@@ -484,7 +484,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = filename || 'joonmoney_export.csv';
+    a.download = filename || 'chagok_export.csv';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
