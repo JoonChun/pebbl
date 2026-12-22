@@ -1068,31 +1068,123 @@
     openModal('accountModal');
   }
 
+  const SETTINGS_PAGE_TITLES = {
+    menu: '설정',
+    budget: '예산 · 월급날',
+    goals: '저축 · 부채 목표',
+    cards: '카드 실적 · 자동납부',
+    presets: '빠른 기록 프리셋'
+  };
+
+  function formatShortMan(n) {
+    const v = Number(n || 0);
+    if (v >= 10000) {
+      const m = v / 10000;
+      return (Number.isInteger(m) ? m.toLocaleString('ko-KR') : m.toFixed(1)) + '만';
+    }
+    return Math.round(v).toLocaleString('ko-KR') + '원';
+  }
+
   function buildAutopayRowHtml(item) {
     const kws = Array.isArray(item.keywords) ? item.keywords.join(', ') : (item.keywords || '');
-    return '<div class="dyn-row"><input type="text" class="ap-name" placeholder="항목명" value="' + esc(item.name || '') + '"><input type="number" class="ap-amt" placeholder="금액" value="' + Math.round(Number(item.amount || 0)) + '"><input type="text" class="ap-kw" placeholder="키워드(쉼표)" value="' + esc(kws) + '"><button type="button" class="mini-del-btn" data-remove-row="1">×</button></div>';
+    const amtVal = item.amount ? Math.round(Number(item.amount)).toLocaleString('ko-KR') : '';
+    return '<div class="s-dyn-row">' +
+      '<div class="s-dyn-top">' +
+        '<input type="text" class="s-dyn-name ap-name" placeholder="항목명 (예: 통신비)" value="' + esc(item.name || '') + '">' +
+        '<span class="s-dyn-amt-wrap"><input type="text" inputmode="numeric" class="s-dyn-amt num ap-amt" data-comma="1" placeholder="0" value="' + amtVal + '"><span class="s-unit">원</span></span>' +
+        '<button type="button" class="s-dyn-del" data-remove-row="1" aria-label="항목 삭제">×</button>' +
+      '</div>' +
+      '<div class="s-dyn-sub-row">' +
+        '<span class="s-dyn-sub-tag">키워드</span>' +
+        '<input type="text" class="s-dyn-kw ap-kw" placeholder="자동 매칭 키워드 (쉼표로 구분)" value="' + esc(kws) + '">' +
+      '</div>' +
+    '</div>';
   }
 
   function buildPresetRowHtml(p) {
     const pays = ['체크/생활비', '현대카드 4318', '삼성카드 3278', '우리은행 K-패스', '계좌이체', '현금'];
-    return '<div class="dyn-row"><input type="text" class="pr-item" placeholder="항목명" value="' + esc(p.item || p.label || '') + '"><input type="number" class="pr-amt" placeholder="금액" value="' + Math.round(Number(p.amount || 0)) + '"><select class="pr-pay">' + pays.map(function (pm) { return '<option value="' + pm + '" ' + (p.paymentMethod === pm ? 'selected' : '') + '>' + pm + '</option>'; }).join('') + '</select><button type="button" class="mini-del-btn" data-remove-row="1">×</button></div>';
+    const amtVal = p.amount ? Math.round(Number(p.amount)).toLocaleString('ko-KR') : '';
+    return '<div class="s-dyn-row">' +
+      '<div class="s-dyn-top">' +
+        '<input type="text" class="s-dyn-name pr-item" placeholder="항목명 (예: 커피)" value="' + esc(p.item || p.label || '') + '">' +
+        '<span class="s-dyn-amt-wrap"><input type="text" inputmode="numeric" class="s-dyn-amt num pr-amt" data-comma="1" placeholder="0" value="' + amtVal + '"><span class="s-unit">원</span></span>' +
+        '<button type="button" class="s-dyn-del" data-remove-row="1" aria-label="프리셋 삭제">×</button>' +
+      '</div>' +
+      '<div class="s-dyn-sub-row">' +
+        '<span class="s-dyn-sub-tag">결제수단</span>' +
+        '<select class="s-dyn-select pr-pay">' + pays.map(function (pm) { return '<option value="' + pm + '" ' + (p.paymentMethod === pm ? 'selected' : '') + '>' + pm + '</option>'; }).join('') + '</select>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function syncWeeklyQuickChips() {
+    const cur = parseDigits(document.getElementById('setWeeklyLimit').value);
+    document.querySelectorAll('#weeklyQuickStrip .s-quick-chip').forEach(function (btn) {
+      btn.classList.toggle('active', Number(btn.getAttribute('data-set-val')) === cur);
+    });
+  }
+
+  function refreshSettingsMenuSummaries() {
+    const w = parseDigits(document.getElementById('setWeeklyLimit').value) || 150000;
+    const pd = Number(document.getElementById('setPaydayDay').value || 24);
+    const cma = parseDigits(document.getElementById('setCmaGoal').value) || 3000000;
+    const rev = parseDigits(document.getElementById('setRevThresh').value) || 2000000;
+    const ct = parseDigits(document.getElementById('setCardTarget').value) || 300000;
+    const autoCnt = document.querySelectorAll('#hyundaiAutoEditor .s-dyn-row, #samsungAutoEditor .s-dyn-row').length;
+    const presetCnt = document.querySelectorAll('#presetEditor .s-dyn-row').length;
+
+    const elBudget = document.getElementById('sMenuValBudget');
+    if (elBudget) elBudget.textContent = '주 ' + formatShortMan(w) + ' · ' + pd + '일';
+    const elGoals = document.getElementById('sMenuValGoals');
+    if (elGoals) elGoals.textContent = 'CMA ' + formatShortMan(cma) + ' · ' + formatShortMan(rev);
+    const elCards = document.getElementById('sMenuValCards');
+    if (elCards) elCards.textContent = formatShortMan(ct) + ' · ' + autoCnt + '건';
+    const elPresets = document.getElementById('sMenuValPresets');
+    if (elPresets) elPresets.textContent = presetCnt + '개';
+
+    const elChar = document.getElementById('sMenuValChar');
+    if (elChar && window.ChagokCharacter) {
+      const cfg = ChagokCharacter.getConfig();
+      const preset = ChagokCharacter.PRESETS.find(function (p) { return p.id === cfg.preset; });
+      elChar.textContent = preset ? preset.name : '차곡 페블 3D';
+    }
+    const elSync = document.getElementById('sMenuValSync');
+    if (elSync) {
+      elSync.textContent = JoonAPI.getTransportMode() === 'demo' ? '체험 모드' : '연결됨';
+    }
+  }
+
+  function showSettingsPage(pageId) {
+    const target = SETTINGS_PAGE_TITLES[pageId] ? pageId : 'menu';
+    document.querySelectorAll('#settingsModal .settings-page').forEach(function (el) {
+      el.classList.toggle('active', el.id === 'settingsPage-' + target);
+    });
+    const titleEl = document.getElementById('settingsSheetTitle');
+    if (titleEl) titleEl.textContent = SETTINGS_PAGE_TITLES[target];
+    const backBtn = document.getElementById('settingsBackBtn');
+    if (backBtn) backBtn.style.display = target === 'menu' ? 'none' : 'inline-flex';
+    if (target === 'menu') refreshSettingsMenuSummaries();
+    if (target === 'budget') syncWeeklyQuickChips();
+    const sheet = document.querySelector('#settingsModal .sheet');
+    if (sheet) sheet.scrollTop = 0;
   }
 
   function openSettingsModal() {
     if (!appData || !appData.settings) return;
     const s = appData.settings;
-    document.getElementById('setWeeklyLimit').value = s.weeklyDebitLimit;
+    document.getElementById('setWeeklyLimit').value = Math.round(Number(s.weeklyDebitLimit || 150000)).toLocaleString('ko-KR');
     document.getElementById('setPaydayDay').value = s.paydayDay;
-    document.getElementById('setCmaGoal').value = s.cmaGoal;
-    document.getElementById('setCmaAdd').value = s.cmaPlannedAdd;
-    document.getElementById('setRevThresh').value = s.revolvingAlertThreshold;
-    document.getElementById('setRevPay').value = s.revolvingPlannedPay;
-    document.getElementById('setCardTarget').value = s.cardTarget;
+    document.getElementById('setCmaGoal').value = Math.round(Number(s.cmaGoal || 3000000)).toLocaleString('ko-KR');
+    document.getElementById('setCmaAdd').value = Math.round(Number(s.cmaPlannedAdd || 0)).toLocaleString('ko-KR');
+    document.getElementById('setRevThresh').value = Math.round(Number(s.revolvingAlertThreshold || 2000000)).toLocaleString('ko-KR');
+    document.getElementById('setRevPay').value = Math.round(Number(s.revolvingPlannedPay || 0)).toLocaleString('ko-KR');
+    document.getElementById('setCardTarget').value = Math.round(Number(s.cardTarget || 300000)).toLocaleString('ko-KR');
     document.getElementById('setHyundaiNote').value = s.hyundaiNote || '';
     document.getElementById('setSamsungNote').value = s.samsungNote || '';
     document.getElementById('hyundaiAutoEditor').innerHTML = (s.hyundaiAutopay || []).map(buildAutopayRowHtml).join('');
     document.getElementById('samsungAutoEditor').innerHTML = (s.samsungAutopay || []).map(buildAutopayRowHtml).join('');
     document.getElementById('presetEditor').innerHTML = (s.quickPresets || []).map(buildPresetRowHtml).join('');
+    showSettingsPage('menu');
     openModal('settingsModal');
   }
 
@@ -1554,41 +1646,101 @@
       }).catch(function (err) { setSyncState('error', '수정 실패'); showToast(err.message || '수정 실패', true); });
     });
 
-    // Settings Modal
-    document.getElementById('addHyundaiAutoBtn').addEventListener('click', function () { document.getElementById('hyundaiAutoEditor').insertAdjacentHTML('beforeend', buildAutopayRowHtml({})); });
-    document.getElementById('addSamsungAutoBtn').addEventListener('click', function () { document.getElementById('samsungAutoEditor').insertAdjacentHTML('beforeend', buildAutopayRowHtml({})); });
-    document.getElementById('addPresetBtn').addEventListener('click', function () { document.getElementById('presetEditor').insertAdjacentHTML('beforeend', buildPresetRowHtml({})); });
+    // Settings Modal (Multi-Page Editorial Hub)
+    document.getElementById('settingsModal').addEventListener('click', function (e) {
+      const nav = e.target.closest('[data-settings-nav]');
+      if (nav) {
+        showSettingsPage(nav.getAttribute('data-settings-nav'));
+        return;
+      }
+    });
+    document.getElementById('settingsBackBtn').addEventListener('click', function () {
+      showSettingsPage('menu');
+    });
+    document.getElementById('settingsOpenCharBtn').addEventListener('click', function () {
+      closeModal('settingsModal');
+      openCharacterModal();
+    });
+    document.getElementById('settingsOpenConnectBtn').addEventListener('click', function () {
+      closeModal('settingsModal');
+      openConnectModal();
+    });
+    document.getElementById('settingsCardTabs').addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-scard]');
+      if (!btn) return;
+      const card = btn.getAttribute('data-scard');
+      document.querySelectorAll('#settingsCardTabs .sub-tab-btn').forEach(function (b) {
+        b.classList.toggle('active', b === btn);
+      });
+      document.querySelectorAll('#settingsPage-cards .s-card-pane').forEach(function (p) {
+        p.classList.toggle('active', p.id === 'sCardPane-' + card);
+      });
+    });
+    document.getElementById('weeklyQuickStrip').addEventListener('click', function (e) {
+      const chip = e.target.closest('[data-set-target]');
+      if (!chip) return;
+      const target = document.getElementById(chip.getAttribute('data-set-target'));
+      if (target) {
+        target.value = Number(chip.getAttribute('data-set-val')).toLocaleString('ko-KR');
+        syncWeeklyQuickChips();
+      }
+    });
+    document.getElementById('settingsForm').addEventListener('input', function (e) {
+      if (e.target.matches('[data-comma="1"]')) {
+        formatCommaInput(e.target);
+        if (e.target.id === 'setWeeklyLimit') syncWeeklyQuickChips();
+      }
+    });
+    document.getElementById('addHyundaiAutoBtn').addEventListener('click', function () {
+      const el = document.getElementById('hyundaiAutoEditor');
+      el.insertAdjacentHTML('beforeend', buildAutopayRowHtml({}));
+      const last = el.querySelector('.s-dyn-row:last-child .ap-name');
+      if (last) last.focus();
+    });
+    document.getElementById('addSamsungAutoBtn').addEventListener('click', function () {
+      const el = document.getElementById('samsungAutoEditor');
+      el.insertAdjacentHTML('beforeend', buildAutopayRowHtml({}));
+      const last = el.querySelector('.s-dyn-row:last-child .ap-name');
+      if (last) last.focus();
+    });
+    document.getElementById('addPresetBtn').addEventListener('click', function () {
+      const el = document.getElementById('presetEditor');
+      el.insertAdjacentHTML('beforeend', buildPresetRowHtml({}));
+      const last = el.querySelector('.s-dyn-row:last-child .pr-item');
+      if (last) last.focus();
+    });
     document.getElementById('settingsForm').addEventListener('click', function (e) {
       const d = e.target.closest('[data-remove-row]');
-      if (d) d.closest('.dyn-row').remove();
+      if (d) d.closest('.s-dyn-row').remove();
     });
     document.getElementById('settingsForm').addEventListener('submit', function (e) {
       e.preventDefault();
       function collectAuto(id) {
-        return Array.from(document.querySelectorAll('#' + id + ' .dyn-row')).map(function (r) {
+        return Array.from(document.querySelectorAll('#' + id + ' .s-dyn-row')).map(function (r) {
           const name = r.querySelector('.ap-name').value.trim();
-          const amt = Number(r.querySelector('.ap-amt').value || 0);
+          const amt = parseDigits(r.querySelector('.ap-amt').value);
           const kw = r.querySelector('.ap-kw').value.trim();
           return name ? { name: name, amount: amt, keywords: kw ? kw.split(',').map(function (k) { return k.trim(); }).filter(Boolean) : [name.toLowerCase()] } : null;
         }).filter(Boolean);
       }
-      const presets = Array.from(document.querySelectorAll('#presetEditor .dyn-row')).map(function (r) {
+      const presets = Array.from(document.querySelectorAll('#presetEditor .s-dyn-row')).map(function (r) {
         const item = r.querySelector('.pr-item').value.trim();
-        const amt = Number(r.querySelector('.pr-amt').value || 0);
+        const amt = parseDigits(r.querySelector('.pr-amt').value);
         const pay = r.querySelector('.pr-pay').value;
         if (!item) return null;
         const isSav = /저축|CMA|비상금/.test(item);
         return { label: item.slice(0, 8), item: item, amount: amt, category: isSav ? '비상금/저축' : '변동 생활비', paymentMethod: pay };
       }).filter(Boolean);
 
+      const pd = Math.min(31, Math.max(1, Number(document.getElementById('setPaydayDay').value || 24)));
       const payload = Object.assign({}, appData.settings, {
-        weeklyDebitLimit: Number(document.getElementById('setWeeklyLimit').value || 150000),
-        paydayDay: Number(document.getElementById('setPaydayDay').value || 24),
-        cmaGoal: Number(document.getElementById('setCmaGoal').value || 3000000),
-        cmaPlannedAdd: Number(document.getElementById('setCmaAdd').value || 0),
-        revolvingAlertThreshold: Number(document.getElementById('setRevThresh').value || 2000000),
-        revolvingPlannedPay: Number(document.getElementById('setRevPay').value || 0),
-        cardTarget: Number(document.getElementById('setCardTarget').value || 300000),
+        weeklyDebitLimit: parseDigits(document.getElementById('setWeeklyLimit').value) || 150000,
+        paydayDay: pd,
+        cmaGoal: parseDigits(document.getElementById('setCmaGoal').value) || 3000000,
+        cmaPlannedAdd: parseDigits(document.getElementById('setCmaAdd').value),
+        revolvingAlertThreshold: parseDigits(document.getElementById('setRevThresh').value) || 2000000,
+        revolvingPlannedPay: parseDigits(document.getElementById('setRevPay').value),
+        cardTarget: parseDigits(document.getElementById('setCardTarget').value) || 300000,
         hyundaiNote: document.getElementById('setHyundaiNote').value.trim(),
         samsungNote: document.getElementById('setSamsungNote').value.trim(),
         hyundaiAutopay: collectAuto('hyundaiAutoEditor'),

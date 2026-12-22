@@ -635,81 +635,246 @@
     </div>
   </div>
 
-  <!-- MODAL 4: Zero-Redeploy Rules & Budget Settings -->
+  <!-- MODAL 4: Multi-Page Editorial Settings Hub -->
   <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsSheetTitle">
-    <div class="sheet">
+    <div class="sheet settings-sheet">
       <div class="sheet-handle"></div>
-      <div class="sheet-head">
-        <h2 class="sheet-title" id="settingsSheetTitle">규칙 · 예산 설정</h2>
+      <div class="sheet-head settings-head">
+        <div class="settings-head-left">
+          <button type="button" class="sheet-back" id="settingsBackBtn" aria-label="설정 목록으로 돌아가기" style="display:none;">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <h2 class="sheet-title" id="settingsSheetTitle">설정</h2>
+        </div>
         <button class="sheet-close" type="button" data-close-modal="settingsModal" aria-label="닫기">×</button>
       </div>
-      <p class="tile-meta" style="margin:0 0 14px;">변경한 규칙은 재배포 없이 저장되어 모든 기기에 즉시 동기화됩니다.</p>
 
-      <form id="settingsForm">
-        <div class="form-grid">
-          <div class="field">
-            <label for="setWeeklyLimit">주간 체크카드 한도 (원)</label>
-            <input type="number" id="setWeeklyLimit" min="10000" step="1000" required>
-          </div>
-          <div class="field">
-            <label for="setPaydayDay">매월 월급날 (1~31일)</label>
-            <input type="number" id="setPaydayDay" min="1" max="31" required>
-          </div>
-          <div class="field">
-            <label for="setCmaGoal">CMA 비상금 목표 (원)</label>
-            <input type="number" id="setCmaGoal" min="100000" step="10000" required>
-          </div>
-          <div class="field">
-            <label for="setCmaAdd">월급날 CMA 예정액 (원)</label>
-            <input type="number" id="setCmaAdd" min="0" step="10000" required>
-          </div>
-          <div class="field">
-            <label for="setRevThresh">리볼빙 경고 기준 (원)</label>
-            <input type="number" id="setRevThresh" min="0" step="100000" required>
-          </div>
-          <div class="field">
-            <label for="setRevPay">월급날 리볼빙 상환액 (원)</label>
-            <input type="number" id="setRevPay" min="0" step="10000" required>
-          </div>
-          <div class="field full">
-            <label for="setCardTarget">카드 실적 목표 (원)</label>
-            <input type="number" id="setCardTarget" min="10000" step="10000" required>
-          </div>
-          <div class="field full">
-            <label for="setHyundaiNote">현대카드 안내 문구</label>
-            <input type="text" id="setHyundaiNote">
-          </div>
-          <div class="field full">
-            <label for="setSamsungNote">삼성카드 안내 문구</label>
-            <input type="text" id="setSamsungNote">
-          </div>
+      <!-- LEVEL 1: Settings Main Menu -->
+      <div class="settings-page active" id="settingsPage-menu">
+        <div class="s-group-label">예산 · 목표</div>
+        <div class="s-group">
+          <button type="button" class="s-menu-row" data-settings-nav="budget">
+            <div class="s-menu-main">
+              <span class="s-menu-title">예산 · 월급날</span>
+              <span class="s-menu-desc">주간 체크카드 한도 및 급여일</span>
+            </div>
+            <div class="s-menu-right">
+              <span class="s-menu-val num" id="sMenuValBudget">-</span>
+              <span class="acc-chevron" aria-hidden="true">›</span>
+            </div>
+          </button>
+          <button type="button" class="s-menu-row" data-settings-nav="goals">
+            <div class="s-menu-main">
+              <span class="s-menu-title">저축 · 부채 목표</span>
+              <span class="s-menu-desc">CMA 비상금과 리볼빙 상환 기준</span>
+            </div>
+            <div class="s-menu-right">
+              <span class="s-menu-val num" id="sMenuValGoals">-</span>
+              <span class="acc-chevron" aria-hidden="true">›</span>
+            </div>
+          </button>
         </div>
 
-        <div class="settings-section">
-          <div class="settings-section-title">
-            <span>현대카드 4318 고정 자동납부</span>
-            <button type="button" class="mini-add-btn" id="addHyundaiAutoBtn">+ 추가</button>
-          </div>
-          <div id="hyundaiAutoEditor"></div>
+        <div class="s-group-label">카드 · 기록</div>
+        <div class="s-group">
+          <button type="button" class="s-menu-row" data-settings-nav="cards">
+            <div class="s-menu-main">
+              <span class="s-menu-title">카드 실적 · 자동납부</span>
+              <span class="s-menu-desc">실적 목표, 카드 메모, 고정 자동납부</span>
+            </div>
+            <div class="s-menu-right">
+              <span class="s-menu-val num" id="sMenuValCards">-</span>
+              <span class="acc-chevron" aria-hidden="true">›</span>
+            </div>
+          </button>
+          <button type="button" class="s-menu-row" data-settings-nav="presets">
+            <div class="s-menu-main">
+              <span class="s-menu-title">빠른 기록 프리셋</span>
+              <span class="s-menu-desc">자주 쓰는 지출 원탭 버튼 구성</span>
+            </div>
+            <div class="s-menu-right">
+              <span class="s-menu-val num" id="sMenuValPresets">-</span>
+              <span class="acc-chevron" aria-hidden="true">›</span>
+            </div>
+          </button>
         </div>
 
-        <div class="settings-section">
-          <div class="settings-section-title">
-            <span>삼성카드 3278 고정 자동납부</span>
-            <button type="button" class="mini-add-btn" id="addSamsungAutoBtn">+ 추가</button>
-          </div>
-          <div id="samsungAutoEditor"></div>
+        <div class="s-group-label">화면 · 동기화</div>
+        <div class="s-group">
+          <button type="button" class="s-menu-row" id="settingsOpenCharBtn">
+            <div class="s-menu-main">
+              <span class="s-menu-title">캐릭터</span>
+              <span class="s-menu-desc">홈 상단 3D 캐릭터 및 커스텀 모델</span>
+            </div>
+            <div class="s-menu-right">
+              <span class="s-menu-val" id="sMenuValChar">-</span>
+              <span class="acc-chevron" aria-hidden="true">›</span>
+            </div>
+          </button>
+          <button type="button" class="s-menu-row" id="settingsOpenConnectBtn">
+            <div class="s-menu-main">
+              <span class="s-menu-title">구글 시트 동기화</span>
+              <span class="s-menu-desc">웹 앱 주소, 기기 공유 링크, PIN 잠금</span>
+            </div>
+            <div class="s-menu-right">
+              <span class="s-menu-val" id="sMenuValSync">-</span>
+              <span class="acc-chevron" aria-hidden="true">›</span>
+            </div>
+          </button>
         </div>
 
-        <div class="settings-section">
-          <div class="settings-section-title">
-            <span>빠른 기록 프리셋</span>
-            <button type="button" class="mini-add-btn" id="addPresetBtn">+ 추가</button>
+        <p class="s-footnote">변경한 규칙은 저장 시 연결된 모든 기기에 바로 동기화됩니다.</p>
+      </div>
+
+      <!-- LEVEL 2: Editable Sub-Pages (all inside one form for unified save) -->
+      <form id="settingsForm" novalidate>
+        <!-- SUB-PAGE 1: 예산 · 월급날 -->
+        <div class="settings-page" id="settingsPage-budget">
+          <div class="s-group">
+            <label class="s-row no-divider" for="setWeeklyLimit">
+              <div class="s-row-label">
+                <span class="s-row-title">주간 체크카드 한도</span>
+                <span class="s-row-sub">매주 월~일 생활비 기준</span>
+              </div>
+              <div class="s-inline-field">
+                <input type="text" inputmode="numeric" id="setWeeklyLimit" class="s-inline-input num" data-comma="1" placeholder="150,000">
+                <span class="s-unit">원</span>
+              </div>
+            </label>
+            <div class="s-quick-strip" id="weeklyQuickStrip">
+              <button type="button" class="s-quick-chip num" data-set-target="setWeeklyLimit" data-set-val="100000">10만</button>
+              <button type="button" class="s-quick-chip num" data-set-target="setWeeklyLimit" data-set-val="150000">15만</button>
+              <button type="button" class="s-quick-chip num" data-set-target="setWeeklyLimit" data-set-val="200000">20만</button>
+              <button type="button" class="s-quick-chip num" data-set-target="setWeeklyLimit" data-set-val="250000">25만</button>
+              <button type="button" class="s-quick-chip num" data-set-target="setWeeklyLimit" data-set-val="300000">30만</button>
+            </div>
+            <label class="s-row" for="setPaydayDay">
+              <div class="s-row-label">
+                <span class="s-row-title">매월 월급날</span>
+                <span class="s-row-sub">D-day 및 월급 분배 기준일</span>
+              </div>
+              <div class="s-inline-field">
+                <input type="number" inputmode="numeric" id="setPaydayDay" class="s-inline-input num narrow" min="1" max="31" placeholder="24">
+                <span class="s-unit">일</span>
+              </div>
+            </label>
           </div>
-          <div id="presetEditor"></div>
+          <button type="submit" class="btn-primary">변경 내용 저장</button>
         </div>
 
-        <button type="submit" class="btn-primary">설정 저장 및 즉시 적용</button>
+        <!-- SUB-PAGE 2: 저축 · 부채 목표 -->
+        <div class="settings-page" id="settingsPage-goals">
+          <div class="s-group-label">CMA 비상금</div>
+          <div class="s-group">
+            <label class="s-row" for="setCmaGoal">
+              <div class="s-row-label">
+                <span class="s-row-title">목표 금액</span>
+                <span class="s-row-sub">비상금 100% 달성 기준</span>
+              </div>
+              <div class="s-inline-field">
+                <input type="text" inputmode="numeric" id="setCmaGoal" class="s-inline-input num" data-comma="1" placeholder="3,000,000">
+                <span class="s-unit">원</span>
+              </div>
+            </label>
+            <label class="s-row" for="setCmaAdd">
+              <div class="s-row-label">
+                <span class="s-row-title">월급날 적립 예정</span>
+                <span class="s-row-sub">매월 비상금으로 옮길 금액</span>
+              </div>
+              <div class="s-inline-field">
+                <input type="text" inputmode="numeric" id="setCmaAdd" class="s-inline-input num" data-comma="1" placeholder="260,000">
+                <span class="s-unit">원</span>
+              </div>
+            </label>
+          </div>
+
+          <div class="s-group-label">리볼빙 상환</div>
+          <div class="s-group">
+            <label class="s-row" for="setRevThresh">
+              <div class="s-row-label">
+                <span class="s-row-title">경고 기준액</span>
+                <span class="s-row-sub">초과 시 홈 캐릭터가 주의를 알림</span>
+              </div>
+              <div class="s-inline-field">
+                <input type="text" inputmode="numeric" id="setRevThresh" class="s-inline-input num" data-comma="1" placeholder="2,000,000">
+                <span class="s-unit">원</span>
+              </div>
+            </label>
+            <label class="s-row" for="setRevPay">
+              <div class="s-row-label">
+                <span class="s-row-title">월급날 상환 예정</span>
+                <span class="s-row-sub">완납 예상 개월 수 계산 기준</span>
+              </div>
+              <div class="s-inline-field">
+                <input type="text" inputmode="numeric" id="setRevPay" class="s-inline-input num" data-comma="1" placeholder="1,200,000">
+                <span class="s-unit">원</span>
+              </div>
+            </label>
+          </div>
+
+          <button type="submit" class="btn-primary">변경 내용 저장</button>
+        </div>
+
+        <!-- SUB-PAGE 3: 카드 실적 · 자동납부 -->
+        <div class="settings-page" id="settingsPage-cards">
+          <div class="s-group">
+            <label class="s-row" for="setCardTarget">
+              <div class="s-row-label">
+                <span class="s-row-title">월 카드 실적 목표</span>
+                <span class="s-row-sub">현대·삼성카드 공통 기준</span>
+              </div>
+              <div class="s-inline-field">
+                <input type="text" inputmode="numeric" id="setCardTarget" class="s-inline-input num" data-comma="1" placeholder="300,000">
+                <span class="s-unit">원</span>
+              </div>
+            </label>
+          </div>
+
+          <div class="sub-tabs settings-card-tabs" id="settingsCardTabs">
+            <button type="button" class="sub-tab-btn active" data-scard="hyundai">현대카드 4318</button>
+            <button type="button" class="sub-tab-btn" data-scard="samsung">삼성카드 3278</button>
+          </div>
+
+          <div class="s-card-pane active" id="sCardPane-hyundai">
+            <div class="s-group">
+              <label class="s-row s-row-stack" for="setHyundaiNote">
+                <span class="s-row-sub">홈 카드 안내 문구</span>
+                <input type="text" id="setHyundaiNote" class="s-inline-text" placeholder="안내 문구를 입력하세요">
+              </label>
+            </div>
+            <div class="s-group-head">
+              <span class="s-group-label" style="margin:0;">고정 자동납부</span>
+              <button type="button" class="inline-action-link" id="addHyundaiAutoBtn">+ 항목 추가</button>
+            </div>
+            <div class="s-group" id="hyundaiAutoEditor"></div>
+          </div>
+
+          <div class="s-card-pane" id="sCardPane-samsung">
+            <div class="s-group">
+              <label class="s-row s-row-stack" for="setSamsungNote">
+                <span class="s-row-sub">홈 카드 안내 문구</span>
+                <input type="text" id="setSamsungNote" class="s-inline-text" placeholder="안내 문구를 입력하세요">
+              </label>
+            </div>
+            <div class="s-group-head">
+              <span class="s-group-label" style="margin:0;">고정 자동납부</span>
+              <button type="button" class="inline-action-link" id="addSamsungAutoBtn">+ 항목 추가</button>
+            </div>
+            <div class="s-group" id="samsungAutoEditor"></div>
+          </div>
+
+          <button type="submit" class="btn-primary">변경 내용 저장</button>
+        </div>
+
+        <!-- SUB-PAGE 4: 빠른 기록 프리셋 -->
+        <div class="settings-page" id="settingsPage-presets">
+          <div class="s-group-head">
+            <span class="s-group-label" style="margin:0;">원탭 프리셋 목록</span>
+            <button type="button" class="inline-action-link" id="addPresetBtn">+ 프리셋 추가</button>
+          </div>
+          <div class="s-group" id="presetEditor"></div>
+          <button type="submit" class="btn-primary">변경 내용 저장</button>
+        </div>
       </form>
     </div>
   </div>

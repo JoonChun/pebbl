@@ -1,5 +1,5 @@
 // Network-First Service Worker so GitHub/Vercel updates reflect immediately on every device
-const CACHE_NAME = 'chagok-pwa-v7';
+const CACHE_NAME = 'chagok-pwa-v8';
 const SHELL_ASSETS = ['./', './index.html', './styles.css', './character.js', './parser.js', './api.js', './app.js', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', function (event) {
