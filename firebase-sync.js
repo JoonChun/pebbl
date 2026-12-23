@@ -41,6 +41,7 @@ let app = null;
 let auth = null;
 let db = null;
 let currentUser = null;
+let authReady = false;
 let initPromise = null;
 const authListeners = [];
 
@@ -192,6 +193,7 @@ async function init() {
       let resolved = false;
       onAuthStateChanged(auth, async (user) => {
         currentUser = user;
+        authReady = true;
         if (user) {
           // Authenticated connectivity probe per Firebase Web guidance
           try {
@@ -229,6 +231,7 @@ async function signInWithGoogle() {
   provider.setCustomParameters({ prompt: 'select_account' });
   const cred = await signInWithPopup(auth, provider);
   currentUser = cred.user;
+  authReady = true;
   return cred.user;
 }
 
@@ -242,8 +245,15 @@ function getCurrentUser() {
   return currentUser;
 }
 
+function isAuthReady() {
+  return authReady;
+}
+
 function onAuthChange(cb) {
   authListeners.push(cb);
+  if (authReady) {
+    try { cb(currentUser); } catch (e) { console.error(e); }
+  }
 }
 
 async function ensureWorkspace() {
@@ -600,6 +610,7 @@ async function invoke(action, args) {
 
 window.PebblFirebase = {
   init,
+  isAuthReady,
   signInWithGoogle,
   signOut,
   getCurrentUser,

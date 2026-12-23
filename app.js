@@ -28,6 +28,7 @@
   let charModalDraft = null;
   let firebaseAuthAttached = false;
   let onboardingPromptedThisSession = false;
+  let loadRequestId = 0;
 
   let includeAutoPay = (function () {
     try {
@@ -315,9 +316,11 @@
   function loadData(forceRefresh) {
     updateConnectionBanner();
     const mode = JoonAPI.getTransportMode();
-    setSyncState('syncing', mode === 'demo' ? '체험 로딩' : (forceRefresh ? '새로고침 중' : '동기화 중'));
+    const reqId = ++loadRequestId;
+    setSyncState('syncing', mode === 'demo' ? '체험 로딩' : (forceRefresh ? '새로고침 중' : (mode === 'firebase' ? '클라우드 동기화 중' : '동기화 중')));
 
     JoonAPI.invoke('getDashboardData', [!!forceRefresh]).then(function (data) {
+      if (reqId !== loadRequestId) return;
       appData = data;
       extraExpenses = [];
       loadedOlderMonths = {};
@@ -333,6 +336,7 @@
         openOnboardingModal();
       }
     }).catch(function (err) {
+      if (reqId !== loadRequestId) return;
       setSyncState('error', err.code === 'PIN_REQUIRED' || err.code === 'INVALID_PIN' ? 'PIN 필요' : '연결 오류');
       showToast(err.message || '불러오기 실패', true);
       if (err.code === 'PIN_REQUIRED' || err.code === 'INVALID_PIN') {
@@ -1271,6 +1275,7 @@
     window.PebblFirebase.signInWithGoogle().then(function (user) {
       if (!user) return;
       JoonAPI.setPreferredMode('firebase');
+      try { localStorage.removeItem(LOCAL_CACHE_KEY); } catch (e) {}
       closeModal('connectModal');
       refreshCloudAccountUI();
       showToast((user.displayName || 'Google') + ' 계정으로 로그인되었습니다.');
@@ -2439,11 +2444,25 @@
     });
   }
 
+  let domReady = false;
+  let initialLoadStarted = false;
+
+  function triggerInitialLoad() {
+    if (!domReady || initialLoadStarted) return;
+    initialLoadStarted = true;
+    loadData(false);
+  }
+
   function attachFirebaseAuthListener() {
     if (firebaseAuthAttached || !window.PebblFirebase || !window.PebblFirebase.onAuthChange) return;
     firebaseAuthAttached = true;
     window.PebblFirebase.onAuthChange(function (user) {
+      if (!domReady) return;
       refreshCloudAccountUI();
+      if (!initialLoadStarted) {
+        triggerInitialLoad();
+        return;
+      }
       if (user && JoonAPI.getTransportMode() === 'firebase') {
         if (!appData || !appData.isCloud) {
           loadData(false);
@@ -2455,6 +2474,7 @@
   window.addEventListener('pebbl:firebase-ready', attachFirebaseAuthListener);
 
   document.addEventListener('DOMContentLoaded', function () {
+    domReady = true;
     initTheme();
     const autoConnected = JoonAPI.checkHashAutoConnect();
     bindEvents();
@@ -2469,12 +2489,30 @@
       showToast('다른 기기 연결 링크를 인식했습니다. 시트를 불러오는 중...');
     }
 
+    const pref = JoonAPI.getPreferredMode ? JoonAPI.getPreferredMode() : 'auto';
     const cached = readLocalCache();
-    if (cached && cached.version >= 4 && JoonAPI.getTransportMode() !== 'demo') {
-      appData = cached;
-      renderAll(cached);
-      setSyncState('syncing', '동기화 중');
+    if (cached && cached.version >= 4) {
+      const cacheMatchesPref = (pref === 'firebase' && cached.isCloud) || (pref === 'sheet' && !cached.isCloud && !cached.isDemo);
+      if (cacheMatchesPref) {
+        appData = cached;
+        renderAll(cached);
+        setSyncState('syncing', cached.isCloud ? '클라우드 동기화 중' : '시트 동기화 중');
+      }
     }
-    loadData(false);
+
+    // If explicitly connected to Google Sheet via hash/pref (or GAS native), load immediately
+    if (autoConnected || pref === 'sheet' || (typeof google !== 'undefined' && google.script && google.script.run)) {
+      triggerInitialLoad();
+      return;
+    }
+
+    // Otherwise wait for Firebase Auth session restoration first (with 3s safety fallback)
+    // so refreshing a logged-in Cloud session never races with stale Sheet or Demo data
+    if (window.PebblFirebase && window.PebblFirebase.isAuthReady && window.PebblFirebase.isAuthReady()) {
+      triggerInitialLoad();
+    } else {
+      setSyncState('syncing', '계정 확인 중');
+      setTimeout(triggerInitialLoad, 3000);
+    }
   });
 })();
