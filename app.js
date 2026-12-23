@@ -369,9 +369,19 @@
     const rev = data.totals.revolvingBalance;
     const revThresh = data.totals.revolvingAlertThreshold || 2000000;
     const revPlan = data.totals.revolvingPlannedPay || 0;
+    const debtAccounts = (data.accounts || []).filter(function (a) {
+      return a.isDebt || a.accountType === 'debt' || Number(a.amount || 0) < 0;
+    });
+    const hasDebtAccount = debtAccounts.length > 0;
+    const debtLabel = debtAccounts.length === 1 ? debtAccounts[0].name : '부채 잔액';
     const wk = data.weeklyDebitSpent;
     const wkLimit = data.weeklyDebitLimit || 150000;
+    const wkRemain = wkLimit - wk;
     const isOver = wk > wkLimit;
+    const daysLeft = (data.weekRange && data.weekRange.daysLeftInclusive) || 1;
+    const safePerDay = wkRemain > 0 ? Math.floor(wkRemain / daysLeft) : 0;
+    const cmaNow = data.totals.cmaBalance || 0;
+    const cmaGoal = data.totals.cmaGoal || 3000000;
     const cd = data.paydayCountdown || { shortLabel: '-', daysLeft: 0 };
 
     const dot = document.getElementById('charStateDot');
@@ -388,19 +398,12 @@
     let stateKey = 'steady';
     let stateLabel = '안정 순항 중';
 
-    if (rev === 0 && !isOver) {
-      stateKey = 'happy';
-      stateLabel = '부채 제로 순항';
-      dot.classList.add('happy');
-      tag.classList.add('happy');
-      head.textContent = '리볼빙 완납! 평시 저축 모드예요';
-      sub.textContent = '이번 주 체크카드 잔여 ' + fmtWon(wkLimit - wk);
-    } else if (isOver) {
+    if (isOver) {
       stateKey = 'warn';
       stateLabel = '주간 한도 초과';
       dot.classList.add('warn');
       tag.classList.add('warn');
-      head.textContent = '이번 주 체크카드가 ' + fmtWon(wk - wkLimit) + ' 넘었어요';
+      head.textContent = '이번 주 생활비가 ' + fmtWon(wk - wkLimit) + ' 넘었어요';
       sub.textContent = rev > 0
         ? '일요일까지 소비를 멈추면 ' + cd.shortLabel + ' 상환 계획을 지킬 수 있어요'
         : '일요일까지 소비 속도만 늦추면 회복할 수 있어요';
@@ -409,17 +412,40 @@
       stateLabel = '집중 상환 중';
       dot.classList.add('danger');
       tag.classList.add('danger');
-      head.textContent = '리볼빙 원금 ' + fmtCompactWon(rev) + '원 집중 방어 중';
+      head.textContent = debtLabel + ' ' + fmtCompactWon(rev) + '원 집중 방어 중';
       sub.textContent = revPlan > 0
-        ? cd.shortLabel + ' ' + fmtCompactWon(revPlan) + ' 즉시결제 예정 · 주간 잔여 ' + fmtWon(wkLimit - wk)
-        : '신규 신용결제를 줄이고 원금부터 낮춰봐요';
-    } else {
+        ? cd.shortLabel + ' ' + fmtCompactWon(revPlan) + ' 상환 예정 · 주간 잔여 ' + fmtWon(wkRemain)
+        : '신규 할부·신용결제를 줄이고 원금부터 낮춰봐요';
+    } else if (rev > 0) {
       stateKey = 'steady';
       stateLabel = '안정 순항 중';
-      head.textContent = '이번 주 체크카드 ' + fmtWon(wkLimit - wk) + ' 남았어요';
-      sub.textContent = rev > 0
-        ? '리볼빙 잔액 ' + fmtWon(rev) + ' · 꾸준히 줄어들고 있어요'
-        : 'CMA 목표까지 ' + fmtWon(Math.max(0, (data.totals.cmaGoal || 3000000) - data.totals.cmaBalance)) + ' 남았어요';
+      head.textContent = '이번 주 생활비 ' + fmtWon(wkRemain) + ' 남았어요';
+      sub.textContent = debtLabel + ' ' + fmtWon(rev) + ' · 꾸준히 줄어들고 있어요';
+    } else if (hasDebtAccount || revPlan > 0) {
+      stateKey = 'happy';
+      stateLabel = '부채 완납';
+      dot.classList.add('happy');
+      tag.classList.add('happy');
+      head.textContent = '부채 완납! 평시 저축 모드예요';
+      sub.textContent = '이번 주 생활비 잔여 ' + fmtWon(wkRemain);
+    } else {
+      const wkRatio = wkLimit > 0 ? wk / wkLimit : 0;
+      if (wkRatio <= 0.5) {
+        stateKey = 'happy';
+        stateLabel = '여유 순항 중';
+        dot.classList.add('happy');
+        tag.classList.add('happy');
+        head.textContent = wk === 0
+          ? '이번 주 아직 무지출! 깔끔하게 시작했어요'
+          : '이번 주 생활비 ' + fmtWon(wkRemain) + ' 여유 있어요';
+      } else {
+        stateKey = 'steady';
+        stateLabel = '안정 순항 중';
+        head.textContent = '이번 주 생활비 ' + fmtWon(wkRemain) + ' 남았어요';
+      }
+      sub.textContent = cmaNow < cmaGoal
+        ? '하루 권장 ' + fmtWon(safePerDay) + ' · 비상금 목표까지 ' + fmtCompactWon(cmaGoal - cmaNow) + '원'
+        : '비상금 목표 달성 · 하루 권장 ' + fmtWon(safePerDay);
     }
 
     currentFinancialState = stateKey;
@@ -490,7 +516,7 @@
       return '<div class="week-bar-col" title="' + esc(d.date + ': ' + fmtWon(d.amount)) + '"><div class="week-bar-stick ' + stickCls + '" style="height:' + h + '%"></div><span class="week-bar-day ' + (d.isToday ? 'today' : '') + '">' + esc(d.label) + '</span></div>';
     }).join('');
 
-    // Unified Bankbook Rows: Month Expense, Savings, Revolving, CMA
+    // Unified Bankbook Rows: Month Expense, Savings, Optional Debt, CMA
     document.getElementById('homeMonthExp').textContent = fmtWon(ms.expense);
     document.getElementById('homeMonthExpSub').textContent = '변동 ' + fmtCompactWon(ms.variable) + ' · 고정 ' + fmtCompactWon(ms.fixed);
 
@@ -507,8 +533,20 @@
     document.getElementById('homeMonthSave').textContent = fmtWon(ms.saving || 0);
     document.getElementById('homeMonthIncomeSub').textContent = '소득 ' + fmtWon(ms.income);
 
+    const debtAccounts = (data.accounts || []).filter(function (a) {
+      return a.isDebt || a.accountType === 'debt' || Number(a.amount || 0) < 0;
+    });
     const rev = t.revolvingBalance;
     const revPlan = t.revolvingPlannedPay || 0;
+    const debtRow = document.getElementById('homeDebtRow');
+    const debtTitleEl = document.getElementById('homeDebtTitle');
+    if (debtRow) {
+      debtRow.style.display = (rev > 0 || debtAccounts.length > 0) ? 'flex' : 'none';
+    }
+    if (debtTitleEl) {
+      debtTitleEl.textContent = debtAccounts.length === 1 ? debtAccounts[0].name : '부채 잔액';
+    }
+
     const revEl = document.getElementById('homeRevolving');
     revEl.textContent = rev === 0 ? '0원' : '-' + fmtWon(rev);
     revEl.className = 'bank-row-val num ' + (rev === 0 ? 'pos' : 'neg');
@@ -1389,7 +1427,13 @@
     const elBudget = document.getElementById('sMenuValBudget');
     if (elBudget) elBudget.textContent = '주 ' + formatShortMan(w) + ' · ' + pd + '일';
     const elGoals = document.getElementById('sMenuValGoals');
-    if (elGoals) elGoals.textContent = 'CMA ' + formatShortMan(cma) + ' · ' + formatShortMan(rev);
+    if (elGoals) {
+      const hasDebt = appData && (
+        (appData.totals && appData.totals.revolvingBalance > 0) ||
+        (appData.accounts || []).some(function (a) { return a.isDebt || a.accountType === 'debt' || Number(a.amount || 0) < 0; })
+      );
+      elGoals.textContent = hasDebt ? ('CMA ' + formatShortMan(cma) + ' · ' + formatShortMan(rev)) : ('비상금 ' + formatShortMan(cma));
+    }
     const elCards = document.getElementById('sMenuValCards');
     if (elCards) {
       elCards.textContent = isEditableCustomMode()

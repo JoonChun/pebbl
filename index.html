@@ -155,9 +155,9 @@
             </div>
           </div>
 
-          <div class="bank-row">
+          <div class="bank-row" id="homeDebtRow">
             <div class="bank-row-left">
-              <span class="bank-row-title">리볼빙 잔액</span>
+              <span class="bank-row-title" id="homeDebtTitle">부채 잔액</span>
               <span class="bank-row-sub num" id="homeRevolvingMeta">-</span>
             </div>
             <div class="bank-row-right num">
@@ -795,7 +795,7 @@
           <button type="button" class="s-menu-row" data-settings-nav="goals">
             <div class="s-menu-main">
               <span class="s-menu-title">저축 · 부채 목표</span>
-              <span class="s-menu-desc">CMA 비상금과 리볼빙 상환 기준</span>
+              <span class="s-menu-desc">비상금 목표와 부채 상환 기준</span>
             </div>
             <div class="s-menu-right">
               <span class="s-menu-val num" id="sMenuValGoals">-</span>
@@ -917,7 +917,7 @@
             </label>
           </div>
 
-          <div class="s-group-label">리볼빙 상환</div>
+          <div class="s-group-label">부채 · 할부 상환 (선택)</div>
           <div class="s-group">
             <label class="s-row" for="setRevThresh">
               <div class="s-row-label">
@@ -1240,7 +1240,7 @@
             <summary>상태별 이미지 개별 등록 (선택)</summary>
             <div class="char-upload-grid" style="margin-top:8px;">
               <label class="char-upload-btn">
-                <span class="char-upload-label">부채 제로</span>
+                <span class="char-upload-label">여유 순항</span>
                 <span class="char-upload-status" id="uploadStatus-happy">선택</span>
                 <input type="file" accept="image/*" data-char-upload="happy" hidden>
               </label>
