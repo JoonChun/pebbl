@@ -259,7 +259,10 @@
         <div class="month-bar">
           <div class="month-nav">
             <button class="month-arrow" id="prevMonthBtn" type="button" aria-label="이전 달">‹</button>
-            <span class="month-label num" id="selectedMonthLabel">-</span>
+            <button class="month-label-btn num" id="selectedMonthBtn" type="button" aria-haspopup="dialog" aria-label="년·월 선택">
+              <span id="selectedMonthLabel">-</span>
+              <span class="month-caret" aria-hidden="true">▾</span>
+            </button>
             <button class="month-arrow" id="nextMonthBtn" type="button" aria-label="다음 달">›</button>
           </div>
           <div class="search-box">
@@ -339,7 +342,7 @@
 
         <!-- SUB 2: 달력 히트맵 & 무지출 챌린지 -->
         <div class="sub-view" id="sub-calendar">
-          <div class="home-section">
+          <div class="home-section cal-swipe-area" id="calSwipeArea">
             <div class="section-head">
               <h2 class="section-title">월간 소비 달력</h2>
               <span class="section-meta pos num" id="calZeroSpendBadge">무지출 0일</span>
@@ -1578,6 +1581,22 @@
       </div>
     </div>
     <div class="toast" id="roomToast" role="status" aria-live="polite"></div>
+  </dialog>
+
+  <!-- YEAR-MONTH PICKER DIALOG (Native <dialog>, from 2026-06 onward) -->
+  <dialog class="month-picker-dialog" id="monthPickerDialog" closedby="any" aria-labelledby="monthPickerTitle">
+    <div class="mp-card">
+      <div class="mp-head">
+        <button type="button" class="month-arrow" id="mpPrevYearBtn" aria-label="이전 연도">‹</button>
+        <h1 class="mp-title num" id="monthPickerTitle">2026년</h1>
+        <button type="button" class="month-arrow" id="mpNextYearBtn" aria-label="다음 연도">›</button>
+      </div>
+      <div class="mp-grid" id="monthPickerGrid"></div>
+      <div class="mp-foot">
+        <button type="button" class="mp-today-btn" id="mpTodayBtn">이번 달로 이동</button>
+        <button type="button" class="mp-close-btn" id="mpCloseBtn">닫기</button>
+      </div>
+    </div>
   </dialog>
 
   <!-- Custom Confirm Dialog -->

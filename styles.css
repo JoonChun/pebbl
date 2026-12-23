@@ -924,6 +924,27 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .month-arrow:hover { background: var(--bg-recessed); color: var(--ink); }
 .month-arrow:disabled { opacity: 0.25; cursor: not-allowed; }
 .month-label { font-size: 16px; font-weight: 800; padding: 0 4px; min-width: 96px; text-align: center; color: var(--ink); letter-spacing: -0.02em; }
+.month-label-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15.5px;
+  font-weight: 800;
+  font-family: inherit;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.month-label-btn:hover, .month-label-btn:active { background: var(--bg-recessed); }
+.month-caret { font-size: 11px; color: var(--ink-muted); margin-top: 1px; }
 
 .search-box { position: relative; flex: 1; max-width: 210px; }
 .search-box input { width: 100%; height: 36px; padding: 0 12px 0 32px; border-radius: 10px; border: 1px solid transparent; background: var(--bg-recessed); font-size: 12.5px; color: var(--ink); font-family: inherit; outline: none; transition: background 0.15s, border-color 0.15s; }
@@ -2539,6 +2560,147 @@ dialog.room-dialog::backdrop {
 }
 @media (prefers-reduced-motion: reduce) {
   .boot-stone, .boot-shadow { animation: none; }
+}
+
+/* Calendar Horizontal Swipe & Slide Feedback */
+.cal-swipe-area {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow-x: hidden;
+}
+.cal-grid.cal-slide-next {
+  animation: calSlideNext 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cal-grid.cal-slide-prev {
+  animation: calSlidePrev 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes calSlideNext {
+  from { opacity: 0.35; transform: translateX(26px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes calSlidePrev {
+  from { opacity: 0.35; transform: translateX(-26px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cal-grid.cal-slide-next, .cal-grid.cal-slide-prev { animation: none; }
+}
+
+/* Native Year-Month Picker <dialog> */
+dialog.month-picker-dialog {
+  margin: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  width: min(336px, calc(100vw - 32px));
+  max-width: 100%;
+  overscroll-behavior: contain;
+}
+dialog.month-picker-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.mp-card {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 18px 16px 16px;
+  box-shadow: var(--shadow-float);
+}
+.mp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.mp-title {
+  font-size: 16px;
+  font-weight: 800;
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.mp-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.mp-month-btn {
+  position: relative;
+  height: 44px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transition: background 0.14s, border-color 0.14s;
+}
+.mp-month-btn:hover:not(:disabled) {
+  background: var(--bg-recessed);
+}
+.mp-month-btn.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+.mp-month-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+  background: var(--bg-recessed);
+  border-color: transparent;
+}
+.mp-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--pos);
+}
+.mp-month-btn.active .mp-dot {
+  background: #6EE7B7;
+}
+.mp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.mp-today-btn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: none;
+  background: var(--bg-recessed);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.mp-close-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-sub);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
 }
 
 @media (max-width: 420px) {

@@ -654,19 +654,116 @@
     return merged;
   }
 
+  const MIN_LEDGER_MONTH = '2026-06';
+  let monthPickerYear = 2026;
+  let pendingCalSlideDir = '';
+
+  function getLedgerMonthBounds(data) {
+    const todayYm = (data && data.today && /^\d{4}-\d{2}/.test(data.today))
+      ? data.today.slice(0, 7)
+      : new Date().toISOString().slice(0, 7);
+    const avail = (data && data.expenses && Array.isArray(data.expenses.availableMonths)) ? data.expenses.availableMonths : [];
+    const availMax = avail.length ? avail[0] : todayYm;
+    const maxYm = availMax > todayYm ? availMax : todayYm;
+    return { minYm: MIN_LEDGER_MONTH, maxYm: maxYm, todayYm: todayYm };
+  }
+
+  function shiftYearMonth(ym, deltaMonths) {
+    const parts = String(ym || MIN_LEDGER_MONTH).split('-');
+    const d = new Date(Number(parts[0] || 2026), Number(parts[1] || 1) - 1 + Number(deltaMonths || 0), 1);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+
+  function navigateToLedgerMonth(targetYm, opts) {
+    if (!appData || !targetYm) return false;
+    const o = opts || {};
+    const bounds = getLedgerMonthBounds(appData);
+    if (targetYm < bounds.minYm) {
+      if (o.notifyBounds) showToast('2026년 6월부터 조회할 수 있습니다.');
+      return false;
+    }
+    if (targetYm > bounds.maxYm) {
+      if (o.notifyBounds) showToast('가장 최신 달입니다.');
+      return false;
+    }
+    selectedMonth = targetYm;
+    if (o.scopeFirstDay) {
+      selectedCalendarDate = targetYm + '-01';
+    }
+    if (o.slideDir) {
+      pendingCalSlideDir = o.slideDir;
+    }
+    ensureMonthLoaded(selectedMonth);
+    return true;
+  }
+
+  function closeMonthPicker() {
+    const dlg = document.getElementById('monthPickerDialog');
+    if (!dlg) return;
+    if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+    else dlg.removeAttribute('open');
+  }
+
+  function renderMonthPicker() {
+    if (!appData) return;
+    const bounds = getLedgerMonthBounds(appData);
+    const minY = Number(bounds.minYm.slice(0, 4));
+    const maxY = Number(bounds.maxYm.slice(0, 4));
+    monthPickerYear = Math.min(maxY, Math.max(minY, monthPickerYear));
+
+    const titleEl = document.getElementById('monthPickerTitle');
+    const prevYBtn = document.getElementById('mpPrevYearBtn');
+    const nextYBtn = document.getElementById('mpNextYearBtn');
+    if (titleEl) titleEl.textContent = monthPickerYear + '년';
+    if (prevYBtn) prevYBtn.disabled = monthPickerYear <= minY;
+    if (nextYBtn) nextYBtn.disabled = monthPickerYear >= maxY;
+
+    const availSet = new Set((appData.expenses && appData.expenses.availableMonths) || []);
+    const grid = document.getElementById('monthPickerGrid');
+    if (!grid) return;
+
+    let html = '';
+    for (let m = 1; m <= 12; m++) {
+      const ym = monthPickerYear + '-' + String(m).padStart(2, '0');
+      const disabled = ym < bounds.minYm || ym > bounds.maxYm;
+      const active = ym === selectedMonth;
+      const hasData = availSet.has(ym);
+      html += '<button type="button" class="mp-month-btn' + (active ? ' active' : '') + '" data-mp-ym="' + ym + '"' + (disabled ? ' disabled' : '') + '>' +
+        '<span class="num">' + m + '월</span>' +
+        (hasData && !disabled ? '<span class="mp-dot" aria-hidden="true"></span>' : '') +
+      '</button>';
+    }
+    grid.innerHTML = html;
+  }
+
+  function openMonthPicker() {
+    if (!appData) return;
+    const curYm = selectedMonth || getLedgerMonthBounds(appData).todayYm;
+    monthPickerYear = Number(curYm.slice(0, 4)) || 2026;
+    renderMonthPicker();
+    const dlg = document.getElementById('monthPickerDialog');
+    if (!dlg) return;
+    if (typeof dlg.showModal === 'function') {
+      if (!dlg.open) dlg.showModal();
+    } else {
+      dlg.setAttribute('open', '');
+    }
+  }
+
   function getSelectedMonthItems() {
     return getAllLoadedExpenses().filter(function (it) { return !selectedMonth || it.month === selectedMonth; });
   }
 
   function renderLedgerTab(data) {
-    const months = data.expenses.availableMonths || [data.expenses.monthSummary.month];
-    if (months.indexOf(selectedMonth) === -1) selectedMonth = months[0] || data.expenses.monthSummary.month;
+    const bounds = getLedgerMonthBounds(data);
+    if (!selectedMonth) selectedMonth = bounds.todayYm;
+    if (selectedMonth < bounds.minYm) selectedMonth = bounds.minYm;
+    if (selectedMonth > bounds.maxYm) selectedMonth = bounds.maxYm;
 
-    const idx = months.indexOf(selectedMonth);
     const parts = selectedMonth.split('-');
     document.getElementById('selectedMonthLabel').textContent = parts[0] + '년 ' + Number(parts[1]) + '월';
-    document.getElementById('nextMonthBtn').disabled = idx <= 0;
-    document.getElementById('prevMonthBtn').disabled = idx === -1 || idx >= months.length - 1;
+    document.getElementById('nextMonthBtn').disabled = selectedMonth >= bounds.maxYm;
+    document.getElementById('prevMonthBtn').disabled = selectedMonth <= bounds.minYm;
 
     const monthItems = getSelectedMonthItems();
     let sumExp = 0, sumSave = 0, sumInc = 0;
@@ -820,7 +917,15 @@
     }
 
     document.getElementById('calZeroSpendBadge').textContent = '무지출 ' + zeroDays + '일';
-    document.getElementById('calGrid').innerHTML = html;
+    const calGridEl = document.getElementById('calGrid');
+    calGridEl.innerHTML = html;
+    if (pendingCalSlideDir) {
+      const slideCls = pendingCalSlideDir === 'next' ? 'cal-slide-next' : 'cal-slide-prev';
+      pendingCalSlideDir = '';
+      calGridEl.classList.remove('cal-slide-next', 'cal-slide-prev');
+      void calGridEl.offsetWidth;
+      calGridEl.classList.add(slideCls);
+    }
 
     if (selectedCalendarDate && selectedCalendarDate.slice(0, 7) === selectedMonth) {
       renderCalendarDayList(selectedCalendarDate, monthItems);
@@ -2207,22 +2312,70 @@
       if (appData) renderCardPerformance(appData);
     });
 
-    // Month switcher & trend bars
+    // Month switcher, Year-Month picker & trend bars (continuous from 2026-06 onward)
     document.getElementById('prevMonthBtn').addEventListener('click', function () {
       if (!appData) return;
-      const ms = appData.expenses.availableMonths || [];
-      const i = ms.indexOf(selectedMonth);
-      if (i >= 0 && i < ms.length - 1) { selectedMonth = ms[i + 1]; ensureMonthLoaded(selectedMonth); }
+      navigateToLedgerMonth(shiftYearMonth(selectedMonth, -1), {
+        scopeFirstDay: activeSubView === 'calendar',
+        slideDir: activeSubView === 'calendar' ? 'prev' : '',
+        notifyBounds: true
+      });
     });
     document.getElementById('nextMonthBtn').addEventListener('click', function () {
       if (!appData) return;
-      const ms = appData.expenses.availableMonths || [];
-      const i = ms.indexOf(selectedMonth);
-      if (i > 0) { selectedMonth = ms[i - 1]; ensureMonthLoaded(selectedMonth); }
+      navigateToLedgerMonth(shiftYearMonth(selectedMonth, 1), {
+        scopeFirstDay: activeSubView === 'calendar',
+        slideDir: activeSubView === 'calendar' ? 'next' : '',
+        notifyBounds: true
+      });
     });
+    const selectedMonthBtn = document.getElementById('selectedMonthBtn');
+    if (selectedMonthBtn) {
+      selectedMonthBtn.addEventListener('click', openMonthPicker);
+    }
+    const mpPrevYearBtn = document.getElementById('mpPrevYearBtn');
+    if (mpPrevYearBtn) {
+      mpPrevYearBtn.addEventListener('click', function () { monthPickerYear -= 1; renderMonthPicker(); });
+    }
+    const mpNextYearBtn = document.getElementById('mpNextYearBtn');
+    if (mpNextYearBtn) {
+      mpNextYearBtn.addEventListener('click', function () { monthPickerYear += 1; renderMonthPicker(); });
+    }
+    const mpGrid = document.getElementById('monthPickerGrid');
+    if (mpGrid) {
+      mpGrid.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-mp-ym]');
+        if (!btn || btn.disabled) return;
+        const ym = btn.getAttribute('data-mp-ym');
+        closeMonthPicker();
+        navigateToLedgerMonth(ym, { scopeFirstDay: activeSubView === 'calendar' });
+      });
+    }
+    const mpTodayBtn = document.getElementById('mpTodayBtn');
+    if (mpTodayBtn) {
+      mpTodayBtn.addEventListener('click', function () {
+        if (!appData) return;
+        const todayYm = getLedgerMonthBounds(appData).todayYm;
+        closeMonthPicker();
+        navigateToLedgerMonth(todayYm, { scopeFirstDay: activeSubView === 'calendar' });
+      });
+    }
+    const mpCloseBtn = document.getElementById('mpCloseBtn');
+    if (mpCloseBtn) mpCloseBtn.addEventListener('click', closeMonthPicker);
+    const mpDialog = document.getElementById('monthPickerDialog');
+    if (mpDialog && !('closedBy' in HTMLDialogElement.prototype)) {
+      let mpOutside = false;
+      const isOutside = function (e) {
+        const r = mpDialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      mpDialog.addEventListener('pointerdown', function (e) { mpOutside = isOutside(e); });
+      mpDialog.addEventListener('pointerup', function (e) { if (mpOutside && isOutside(e)) closeMonthPicker(); });
+    }
+
     document.getElementById('monthlyTrendChart').addEventListener('click', function (e) {
       const btn = e.target.closest('.trend-col');
-      if (btn) { selectedMonth = btn.getAttribute('data-month'); ensureMonthLoaded(selectedMonth); }
+      if (btn) navigateToLedgerMonth(btn.getAttribute('data-month'), { scopeFirstDay: activeSubView === 'calendar' });
     });
 
     document.getElementById('ledgerSearch').addEventListener('input', function (e) {
@@ -2269,6 +2422,64 @@
       selectedCalendarDate = cell.getAttribute('data-cal-date');
       renderCalendarView(getSelectedMonthItems(), appData.today);
     });
+
+    // Horizontal swipe on Calendar switches month and scopes directly to the 1st day
+    const calSwipeArea = document.getElementById('calSwipeArea');
+    if (calSwipeArea) {
+      let swipeStartX = 0;
+      let swipeStartY = 0;
+      let swipeActive = false;
+
+      function handleCalSwipeEnd(endX, endY) {
+        if (!swipeActive || !appData) return;
+        swipeActive = false;
+        const dx = endX - swipeStartX;
+        const dy = endY - swipeStartY;
+        if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.35) return;
+        if (dx < 0) {
+          // Swipe Left -> Next Month (scoped to 1일)
+          navigateToLedgerMonth(shiftYearMonth(selectedMonth, 1), {
+            scopeFirstDay: true,
+            slideDir: 'next',
+            notifyBounds: true
+          });
+        } else {
+          // Swipe Right -> Previous Month (scoped to 1일)
+          navigateToLedgerMonth(shiftYearMonth(selectedMonth, -1), {
+            scopeFirstDay: true,
+            slideDir: 'prev',
+            notifyBounds: true
+          });
+        }
+      }
+
+      calSwipeArea.addEventListener('touchstart', function (e) {
+        if (!e.touches || e.touches.length !== 1) return;
+        swipeStartX = e.touches[0].clientX;
+        swipeStartY = e.touches[0].clientY;
+        swipeActive = true;
+      }, { passive: true });
+
+      calSwipeArea.addEventListener('touchend', function (e) {
+        if (!swipeActive || !e.changedTouches || !e.changedTouches.length) return;
+        handleCalSwipeEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+      }, { passive: true });
+
+      calSwipeArea.addEventListener('touchcancel', function () { swipeActive = false; }, { passive: true });
+
+      // Pointer drag fallback for desktop / mouse testing
+      calSwipeArea.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'touch' || e.button !== 0) return;
+        swipeStartX = e.clientX;
+        swipeStartY = e.clientY;
+        swipeActive = true;
+      });
+      calSwipeArea.addEventListener('pointerup', function (e) {
+        if (e.pointerType === 'touch') return;
+        handleCalSwipeEnd(e.clientX, e.clientY);
+      });
+    }
+
     document.getElementById('calQuickAddDayBtn').addEventListener('click', function () {
       openQuickAddModal(selectedCalendarDate);
     });
