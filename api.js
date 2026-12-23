@@ -273,17 +273,71 @@
     return { start: fmt(mon), end: fmt(sun), daysLeftInclusive: 7 - (day === 0 ? 6 : day - 1), days: days };
   }
 
-  function getPaydayLocal(todayStr, paydayDay) {
+  const KR_FIXED_HOLIDAYS = {
+    '01-01': true, '03-01': true, '05-05': true, '06-06': true,
+    '08-15': true, '10-03': true, '10-09': true, '12-25': true
+  };
+  const KR_EXTRA_HOLIDAYS = {
+    // 2025
+    '2025-01-27': true, '2025-01-28': true, '2025-01-29': true, '2025-01-30': true,
+    '2025-03-03': true, '2025-05-06': true, '2025-10-05': true, '2025-10-06': true,
+    '2025-10-07': true, '2025-10-08': true,
+    // 2026
+    '2026-02-16': true, '2026-02-17': true, '2026-02-18': true, '2026-03-02': true,
+    '2026-05-24': true, '2026-05-25': true, '2026-06-03': true, '2026-08-17': true,
+    '2026-09-24': true, '2026-09-25': true, '2026-09-26': true, '2026-10-05': true,
+    // 2027
+    '2027-02-06': true, '2027-02-07': true, '2027-02-08': true, '2027-02-09': true,
+    '2027-05-13': true, '2027-08-16': true, '2027-09-14': true, '2027-09-15': true,
+    '2027-09-16': true, '2027-10-04': true, '2027-10-11': true, '2027-12-27': true,
+    // 2028
+    '2028-01-26': true, '2028-01-27': true, '2028-01-28': true, '2028-04-12': true,
+    '2028-05-02': true, '2028-10-02': true, '2028-10-04': true, '2028-10-05': true
+  };
+
+  function isKrHolidayOrWeekend(dt) {
+    const dow = dt.getDay();
+    if (dow === 0 || dow === 6) return true;
+    const mmdd = String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+    const ymd = dt.getFullYear() + '-' + mmdd;
+    return !!(KR_FIXED_HOLIDAYS[mmdd] || KR_EXTRA_HOLIDAYS[ymd]);
+  }
+
+  function resolveMonthlyPayday(year, month1Based, paydayDay, advanceOnHoliday) {
+    const clampedDay = Math.min(paydayDay, new Date(year, month1Based, 0).getDate());
+    let dt = new Date(year, month1Based - 1, clampedDay);
+    let adjusted = false;
+    if (advanceOnHoliday) {
+      let guard = 0;
+      while (isKrHolidayOrWeekend(dt) && guard < 10) {
+        dt = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - 1);
+        adjusted = true;
+        guard++;
+      }
+    }
+    return { date: dt, isAdjusted: adjusted, originalDay: clampedDay };
+  }
+
+  function getPaydayLocal(todayStr, paydayDay, advanceOnHoliday) {
     const p = todayStr.split('-');
     const y = Number(p[0]), m = Number(p[1]), d = Number(p[2]);
-    let ty = y, tm = m, td = Math.min(paydayDay, new Date(y, m, 0).getDate());
-    if (d > td) {
-      tm = m + 1;
-      if (tm > 12) { tm = 1; ty++; }
-      td = Math.min(paydayDay, new Date(ty, tm, 0).getDate());
+    const todayDate = new Date(y, m - 1, d);
+    let resolved = resolveMonthlyPayday(y, m, paydayDay, !!advanceOnHoliday);
+    if (todayDate.getTime() > resolved.date.getTime()) {
+      const ny = m === 12 ? y + 1 : y;
+      const nm = m === 12 ? 1 : m + 1;
+      resolved = resolveMonthlyPayday(ny, nm, paydayDay, !!advanceOnHoliday);
     }
-    const left = Math.round((new Date(ty, tm - 1, td).getTime() - new Date(y, m - 1, d).getTime()) / 86400000);
-    return { nextDate: ty + '-' + String(tm).padStart(2, '0') + '-' + String(td).padStart(2, '0'), shortLabel: tm + '/' + td, daysLeft: left };
+    const dt = resolved.date;
+    const ty = dt.getFullYear(), tm = dt.getMonth() + 1, td = dt.getDate();
+    const left = Math.round((dt.getTime() - todayDate.getTime()) / 86400000);
+    return {
+      nextDate: ty + '-' + String(tm).padStart(2, '0') + '-' + String(td).padStart(2, '0'),
+      shortLabel: tm + '/' + td,
+      daysLeft: left,
+      isAdjusted: resolved.isAdjusted,
+      originalDay: resolved.originalDay
+    };
   }
 
   function buildDashboardPayload(rawState, opts) {
@@ -400,7 +454,7 @@
     const otherSub = rawAccounts.reduce(function (acc, x) { return acc + Number(x.amount || 0); }, 0);
     const cmaBalance = rawAccounts.filter(function (x) { return x.isCma || x.accountType === 'cma'; }).reduce(function (sum, x) { return sum + Number(x.amount || 0); }, 0);
     const revRaw = rawAccounts.filter(function (x) { return x.isDebt || x.accountType === 'debt' || Number(x.amount || 0) < 0; }).reduce(function (sum, x) { return sum + Number(x.amount || 0); }, 0);
-    const pd = getPaydayLocal(today, Number(s.paydayDay || 25));
+    const pd = getPaydayLocal(today, Number(s.paydayDay || 25), s.paydayAdvanceOnHoliday !== false);
     const now = new Date();
     const hhmmss = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':00';
 
@@ -470,7 +524,7 @@
         items: items
       },
       payday: {
-        title: '월급날 분배 계획 (매월 ' + Number(s.paydayDay || 25) + '일)',
+        title: '월급날 분배 계획 (매월 ' + Number(s.paydayDay || 25) + '일' + (s.paydayAdvanceOnHoliday !== false ? ' · 휴일 앞당김' : '') + ')',
         items: paydayItems,
         normalTitle: '목표 저축 플랜',
         normalSavings: [
@@ -544,6 +598,24 @@
           if (idx >= 0) demoState.etfs[idx] = obj;
           else demoState.etfs.push(obj);
           persistDemo();
+        } else if (action === 'batchSaveHoldings') {
+          (args[0] || []).forEach(function (h, i) {
+            if (!h || !h.name) return;
+            const qty = Math.max(0, Number(h.qty || 0));
+            const avg = Math.max(0, Number(h.avgPrice || 0));
+            const cur = Math.max(0, Number(h.currentPrice || avg));
+            const buy = qty * avg, ev = qty * cur, pnl = ev - buy;
+            const normName = String(h.name).replace(/\s+/g, '').toLowerCase();
+            const idx = demoState.etfs.findIndex(function (x) {
+              return (h.id && x.id === h.id) ||
+                (h.ticker && x.ticker && String(x.ticker).toLowerCase() === String(h.ticker).toLowerCase()) ||
+                (String(x.name || '').replace(/\s+/g, '').toLowerCase() === normName);
+            });
+            const obj = { id: (idx >= 0 ? demoState.etfs[idx].id : (h.id || ('etf_' + Date.now() + '_' + i))), ticker: h.ticker || (idx >= 0 ? demoState.etfs[idx].ticker : ''), name: h.name, qty: qty, avgPrice: avg, currentPrice: cur, buyAmount: buy, evalAmount: ev, profitLoss: pnl, returnRate: buy > 0 ? pnl / buy : 0, weight: 0 };
+            if (idx >= 0) demoState.etfs[idx] = obj;
+            else demoState.etfs.push(obj);
+          });
+          persistDemo();
         } else if (action === 'deleteHolding') {
           demoState.etfs = demoState.etfs.filter(function (x, i) { return String(x.id || i) !== String(args[0]); });
           persistDemo();
@@ -555,6 +627,7 @@
           demoState.settings = Object.assign({}, demoState.settings, {
             weeklyDebitLimit: Number(opts.weeklyDebitLimit || 150000),
             paydayDay: Math.min(31, Math.max(1, Number(opts.paydayDay || 25))),
+            paydayAdvanceOnHoliday: opts.paydayAdvanceOnHoliday !== false,
             cards: Array.isArray(opts.cards) ? opts.cards : []
           });
           if (Array.isArray(opts.accounts) && opts.accounts.length) {

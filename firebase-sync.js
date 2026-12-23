@@ -73,6 +73,7 @@ function defaultSettings() {
   return {
     weeklyDebitLimit: 150000,
     paydayDay: 25,
+    paydayAdvanceOnHoliday: true,
     cmaGoal: 3000000,
     cmaPlannedAdd: 300000,
     trackDebt: false,
@@ -312,6 +313,7 @@ async function completeOnboarding(opts) {
   const nextSettings = Object.assign(defaultSettings(), base.settings || {}, {
     weeklyDebitLimit: Number(opts.weeklyDebitLimit || 150000),
     paydayDay: Math.min(31, Math.max(1, Math.round(Number(opts.paydayDay || 25)))),
+    paydayAdvanceOnHoliday: opts.paydayAdvanceOnHoliday !== false,
     cmaGoal: Number(opts.cmaGoal || 3000000),
     cards: Array.isArray(opts.cards) ? opts.cards : defaultSettings().cards
   });
@@ -554,6 +556,55 @@ async function saveHolding(h) {
   return fetchDashboardData();
 }
 
+async function batchSaveHoldings(holdingsList) {
+  await init();
+  if (!currentUser) throw new Error('로그인이 필요합니다.');
+  const uid = currentUser.uid;
+  const now = new Date().toISOString();
+  const list = (holdingsList || []).filter((h) => h && String(h.name || '').trim());
+  if (!list.length) return fetchDashboardData();
+
+  const existingSnap = await getDocs(query(collection(db, 'holdings'), where('ownerId', '==', uid)));
+  const existing = existingSnap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+  const batch = writeBatch(db);
+
+  list.forEach((h) => {
+    const cleanName = String(h.name || '').trim().slice(0, 100);
+    const cleanTicker = String(h.ticker || '').trim().slice(0, 24);
+    const normName = cleanName.replace(/\s+/g, '').toLowerCase();
+    const matched = existing.find((ex) => {
+      if (h.id && ex.id === String(h.id)) return true;
+      if (cleanTicker && ex.ticker && String(ex.ticker).toLowerCase() === cleanTicker.toLowerCase()) return true;
+      return String(ex.name || '').replace(/\s+/g, '').toLowerCase() === normName;
+    });
+    const ref = matched ? doc(db, 'holdings', matched.id) : doc(collection(db, 'holdings'));
+    const avgPrice = Math.max(0, Number(h.avgPrice || 0));
+    const currentPrice = Math.max(0, Number(h.currentPrice || avgPrice || 0));
+    batch.set(ref, {
+      ownerId: uid,
+      ticker: cleanTicker || (matched ? String(matched.ticker || '').slice(0, 24) : ''),
+      name: cleanName,
+      qty: Math.max(0, Number(h.qty || 0)),
+      avgPrice: avgPrice,
+      currentPrice: currentPrice,
+      updatedAt: now
+    }, { merge: true });
+  });
+
+  try {
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'holdings');
+  }
+  return fetchDashboardData();
+}
+
+async function getIdToken() {
+  await init();
+  if (!currentUser) return null;
+  return currentUser.getIdToken();
+}
+
 async function deleteHolding(holdingId) {
   await init();
   if (!currentUser) throw new Error('로그인이 필요합니다.');
@@ -601,6 +652,7 @@ async function invoke(action, args) {
     case 'saveAccount': return saveAccount(a[0]);
     case 'deleteAccount': return deleteAccount(a[0]);
     case 'saveHolding': return saveHolding(a[0]);
+    case 'batchSaveHoldings': return batchSaveHoldings(a[0]);
     case 'deleteHolding': return deleteHolding(a[0]);
     case 'saveSettings': return saveSettings(a[0]);
     case 'completeOnboarding': return completeOnboarding(a[0]);
@@ -615,12 +667,14 @@ window.PebblFirebase = {
   signInWithGoogle,
   signOut,
   getCurrentUser,
+  getIdToken,
   onAuthChange,
   invoke,
   completeOnboarding,
   saveAccount,
   deleteAccount,
   saveHolding,
+  batchSaveHoldings,
   deleteHolding,
   defaultSettings
 };

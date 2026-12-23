@@ -1873,6 +1873,122 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   transform: translateX(18px);
 }
 
+/* AI Screenshot Scan Dropzone & Review Cards */
+.isa-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.scan-drop-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 15px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--border-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.scan-drop-btn:hover {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+.scan-drop-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.scan-drop-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.scan-drop-sub {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+.scan-drop-pill {
+  flex-shrink: 0;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.scan-loading-box {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 14px;
+  margin-bottom: 12px;
+  border-radius: 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.scan-loading-box.show { display: flex; }
+.scan-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  animation: spin 0.75s linear infinite;
+  flex-shrink: 0;
+}
+.scan-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg-recessed);
+  color: var(--ink-sub);
+}
+.scan-badge.update {
+  background: var(--pos-soft);
+  color: var(--pos);
+}
+.isa-scan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+.isa-scan-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  min-width: 0;
+}
+.isa-scan-grid input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-family: inherit;
+  min-width: 0;
+}
+
 /* Dialog & Toast */
 .dialog-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(2px); z-index: 150; display: none; align-items: center; justify-content: center; padding: 20px; }
 .dialog-backdrop.open { display: flex; }

@@ -92,7 +92,7 @@
               <h2 class="section-eyebrow">총 순자산</h2>
               <span class="section-sub-date num" id="homeMonthBadge">-</span>
             </div>
-            <button type="button" class="inline-action-link" id="homeSmsPasteBtn">문자·명세서 복붙 →</button>
+            <button type="button" class="inline-action-link" id="homeSmsPasteBtn">문자·캡처 스캔 →</button>
           </div>
           <div class="hero-kpi num" id="homeNetWorth">-</div>
           <div class="hero-sub-row num">
@@ -249,7 +249,7 @@
             <div class="section-head" style="margin-bottom:10px;">
               <h2 class="section-title">거래 내역 <span class="num" style="color:var(--ink-muted);font-weight:600;" id="ledgerCount">0건</span></h2>
               <div class="inline-action-group">
-                <button type="button" class="inline-action-link" id="ledgerSmsBtn">문자 복붙</button>
+                <button type="button" class="inline-action-link" id="ledgerSmsBtn">캡처·복붙</button>
                 <span class="hero-sep" aria-hidden="true">·</span>
                 <button type="button" class="inline-action-link muted" id="exportCsvBtn">CSV</button>
               </div>
@@ -417,7 +417,10 @@
         <div class="home-section bankbook-list">
           <div class="section-head" style="padding-top:12px;margin-bottom:4px;">
             <h2 class="section-title">보유 ETF 상세</h2>
-            <button type="button" class="inline-action-link" id="openAddHoldingBtn">+ 종목 추가</button>
+            <div class="isa-head-actions">
+              <button type="button" class="inline-action-link" id="openIsaScanBtn">스크린샷 스캔</button>
+              <button type="button" class="inline-action-link" id="openAddHoldingBtn">+ 종목 추가</button>
+            </div>
           </div>
           <div id="etfCardList"></div>
         </div>
@@ -487,7 +490,7 @@
       <div class="sheet-head">
         <h2 class="sheet-title" id="entrySheetTitle">빠른 기록</h2>
         <div style="display:flex;align-items:center;gap:6px;">
-          <button type="button" class="mini-add-btn" id="openSmsFromEntryBtn">문자·명세서 복붙</button>
+          <button type="button" class="mini-add-btn" id="openSmsFromEntryBtn">문자·캡처 스캔</button>
           <button class="sheet-close" type="button" data-close-modal="entryModal" aria-label="닫기">×</button>
         </div>
       </div>
@@ -578,24 +581,37 @@
     </div>
   </div>
 
-  <!-- MODAL 2: Smart Bulk SMS & Statement Parser -->
+  <!-- MODAL 2: Smart Bulk SMS, Statement & AI Receipt Screenshot Scanner -->
   <div class="modal-backdrop" id="smsModal" role="dialog" aria-modal="true" aria-labelledby="smsSheetTitle">
     <div class="sheet">
       <div class="sheet-handle"></div>
       <div class="sheet-head">
-        <h2 class="sheet-title" id="smsSheetTitle">문자 · 명세서 자동 복붙</h2>
+        <h2 class="sheet-title" id="smsSheetTitle">문자 · 영수증 캡처 스캔</h2>
         <button class="sheet-close" type="button" data-close-modal="smsModal" aria-label="닫기">×</button>
       </div>
 
-      <!-- Step 1: Paste -->
+      <!-- Step 1: Photo Scan or Text Paste -->
       <div id="smsStepInput">
-        <p class="tile-meta" style="margin:0 0 10px;">
-          카드 승인 문자·카카오톡 알림·명세서(CSV/표)를 여러 줄 그대로 붙여넣으세요. 날짜·금액·결제수단·취소·중복까지 자동으로 걸러냅니다.
+        <label class="scan-drop-btn" for="receiptPhotoInput">
+          <div class="scan-drop-main">
+            <span class="scan-drop-title">영수증 · 결제 캡처 AI 스캔</span>
+            <span class="scan-drop-sub">영수증, 배민·쿠팡·토스·카드앱 캡처 한 장으로 자동 입력</span>
+          </div>
+          <span class="scan-drop-pill">사진 선택</span>
+          <input type="file" id="receiptPhotoInput" accept="image/*" hidden>
+        </label>
+        <div class="scan-loading-box" id="receiptScanLoading">
+          <span class="scan-spinner" aria-hidden="true"></span>
+          <span>AI가 영수증 · 결제 내역을 읽고 있어요...</span>
+        </div>
+
+        <p class="tile-meta" style="margin:4px 0 8px;">
+          또는 카드 승인 문자·카카오톡 알림·명세서(CSV/표)를 아래에 그대로 붙여넣으세요.
         </p>
         <div class="field full">
           <textarea id="smsRawTextarea" placeholder="[Web발신]&#10;삼성카드3278 승인 천*준&#10;12,500원 일시불&#10;12/22 12:34 스타벅스코리아&#10;누적 285,340원"></textarea>
         </div>
-        <button type="button" class="btn-primary" id="smsParseBtn">자동 분석하기</button>
+        <button type="button" class="btn-primary" id="smsParseBtn">텍스트 자동 분석하기</button>
         <button type="button" class="btn-secondary" id="smsSampleBtn">샘플 문자 넣어보기</button>
       </div>
 
@@ -603,10 +619,48 @@
       <div id="smsStepReview" style="display:none;">
         <div class="card-head" style="margin-bottom:10px;">
           <span class="card-title num" id="smsReviewSummary">0건 선택됨</span>
-          <button type="button" class="mini-add-btn" id="smsBackBtn">다시 붙여넣기</button>
+          <button type="button" class="mini-add-btn" id="smsBackBtn">다시 입력</button>
         </div>
         <div id="smsReviewList"></div>
         <button type="button" class="btn-primary" id="smsSaveAllBtn">선택한 항목 한 번에 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2.5: ISA / Stock Portfolio Screenshot Scanner -->
+  <div class="modal-backdrop" id="isaScanModal" role="dialog" aria-modal="true" aria-labelledby="isaScanSheetTitle">
+    <div class="sheet settings-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head settings-head">
+        <h2 class="sheet-title" id="isaScanSheetTitle">ISA 보유 종목 스크린샷 스캔</h2>
+        <button class="sheet-close" type="button" data-close-modal="isaScanModal" aria-label="닫기">×</button>
+      </div>
+
+      <div id="isaScanStepUpload">
+        <p class="tile-meta" style="margin:0 0 12px;">
+          토스증권·미래에셋·키움·삼성·KB·나무 등 ISA/주식 잔고 화면을 캡처해 올리면 종목명·수량·평균매입가·현재가를 AI가 한 번에 정리해 드려요.
+        </p>
+        <label class="scan-drop-btn" for="isaPhotoInput">
+          <div class="scan-drop-main">
+            <span class="scan-drop-title">증권사 잔고 스크린샷 올리기</span>
+            <span class="scan-drop-sub">기존 보유 종목은 자동 업데이트, 새 종목은 자동 추가</span>
+          </div>
+          <span class="scan-drop-pill">이미지 선택</span>
+          <input type="file" id="isaPhotoInput" accept="image/*" hidden>
+        </label>
+        <div class="scan-loading-box" id="isaScanLoading">
+          <span class="scan-spinner" aria-hidden="true"></span>
+          <span>AI가 보유 종목과 시세를 읽고 있어요...</span>
+        </div>
+      </div>
+
+      <div id="isaScanStepReview" style="display:none;">
+        <div class="card-head" style="margin-bottom:10px;">
+          <span class="card-title num" id="isaScanReviewSummary">0종 선택됨</span>
+          <button type="button" class="mini-add-btn" id="isaScanBackBtn">다시 선택</button>
+        </div>
+        <div id="isaScanReviewList"></div>
+        <button type="button" class="btn-primary" id="isaScanSaveAllBtn">선택한 종목 한 번에 반영</button>
       </div>
     </div>
   </div>
@@ -883,9 +937,19 @@
                 <span class="s-row-sub">D-day 및 월급 분배 기준일</span>
               </div>
               <div class="s-inline-field">
-                <input type="number" inputmode="numeric" id="setPaydayDay" class="s-inline-input num narrow" min="1" max="31" placeholder="24">
+                <input type="number" inputmode="numeric" id="setPaydayDay" class="s-inline-input num narrow" min="1" max="31" placeholder="25">
                 <span class="s-unit">일</span>
               </div>
+            </label>
+            <label class="s-row s-switch-row" for="setPaydayAdvance">
+              <div class="s-row-label">
+                <span class="s-row-title">휴일이면 직전 평일에 받기</span>
+                <span class="s-row-sub">월급날이 주말·공휴일이면 앞당겨 D-day 계산</span>
+              </div>
+              <span class="s-switch">
+                <input type="checkbox" id="setPaydayAdvance" checked>
+                <span class="s-switch-slider"></span>
+              </span>
             </label>
           </div>
           <button type="submit" class="btn-primary">변경 내용 저장</button>
@@ -1171,6 +1235,16 @@
               <input type="number" inputmode="numeric" id="onbPaydayDay" class="s-inline-input num narrow" min="1" max="31" value="25">
               <span class="s-unit">일</span>
             </div>
+          </label>
+          <label class="s-row s-switch-row" for="onbPaydayAdvance">
+            <div class="s-row-label">
+              <span class="s-row-title">휴일이면 직전 평일에 받기</span>
+              <span class="s-row-sub">주말·공휴일 앞당김 여부</span>
+            </div>
+            <span class="s-switch">
+              <input type="checkbox" id="onbPaydayAdvance" checked>
+              <span class="s-switch-slider"></span>
+            </span>
           </label>
         </div>
 

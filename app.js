@@ -22,6 +22,7 @@
   let searchQuery = '';
   let highlightedEtfIdx = -1;
   let smsDraftItems = [];
+  let isaScanDraftItems = [];
   let toastTimer = null;
   let pendingConfirmCallback = null;
   let currentFinancialState = 'steady';
@@ -398,7 +399,10 @@
     const pill = document.getElementById('paydayDdayPill');
     const viewport = document.getElementById('characterViewport');
 
-    pill.textContent = cd.daysLeft === 0 ? '오늘 월급날' : '월급 ' + cd.shortLabel + ' · D-' + cd.daysLeft;
+    pill.textContent = cd.daysLeft === 0
+      ? '오늘 월급날'
+      : ('월급 ' + cd.shortLabel + (cd.isAdjusted ? '(앞당김)' : '') + ' · D-' + cd.daysLeft);
+    pill.title = cd.isAdjusted ? ('원래 매월 ' + cd.originalDay + '일 · 휴일 앞당김 적용') : '';
     dot.classList.remove('happy', 'warn', 'danger');
     tag.classList.remove('happy', 'warn', 'danger');
 
@@ -938,7 +942,9 @@
     const etfs = data.isa.etfs || [];
     const editable = isEditableCustomMode();
     const addHoldBtn = document.getElementById('openAddHoldingBtn');
+    const scanHoldBtn = document.getElementById('openIsaScanBtn');
     if (addHoldBtn) addHoldBtn.style.display = editable ? 'inline-block' : 'none';
+    if (scanHoldBtn) scanHoldBtn.style.display = editable ? 'inline-block' : 'none';
 
     document.getElementById('isaTotalEval').textContent = fmtWon(s.totalEval);
     document.getElementById('isaTotalBuy').textContent = fmtWon(s.totalBuy);
@@ -975,7 +981,7 @@
     }
 
     if (!etfs.length) {
-      document.getElementById('etfCardList').innerHTML = '<div class="empty-state">보유 중인 종목이 없습니다. 상단 [+ 종목 추가]로 내 포트폴리오를 채워 보세요.</div>';
+      document.getElementById('etfCardList').innerHTML = '<div class="empty-state">보유 중인 종목이 없습니다. [스크린샷 스캔] 또는 [+ 종목 추가]로 포트폴리오를 채워 보세요.</div>';
       return;
     }
 
@@ -1014,7 +1020,9 @@
     if (addAccBtn) addAccBtn.style.display = editable ? 'inline-block' : 'none';
 
     document.getElementById('paydayTitle').textContent = data.payday.title;
-    document.getElementById('paydayTabDday').textContent = cd.daysLeft === 0 ? '오늘 월급날' : '월급 ' + cd.shortLabel + ' · D-' + cd.daysLeft;
+    document.getElementById('paydayTabDday').textContent = cd.daysLeft === 0
+      ? '오늘 월급날'
+      : ('월급 ' + cd.shortLabel + (cd.isAdjusted ? '(앞당김)' : '') + ' · D-' + cd.daysLeft);
 
     let checkable = 0, checked = 0;
     document.getElementById('paydayList').innerHTML = (data.payday.items || []).map(function (it, idx) {
@@ -1214,15 +1222,125 @@
     });
   }
 
-  /* ---------------- Bulk SMS & Statement Parser Modal ---------------- */
+  /* ---------------- AI Screenshot Scan Helpers & Modals ---------------- */
+
+  function prepareImageForScan(file, maxDim) {
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        const img = new Image();
+        img.onload = function () {
+          const limit = maxDim || 1280;
+          const scale = Math.min(1, limit / Math.max(img.width || 1, img.height || 1));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          try {
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+            resolve({ imageBase64: dataUrl.split(',')[1] || '', mimeType: 'image/jpeg' });
+          } catch (err) {
+            const raw = String(ev.target.result || '');
+            resolve({ imageBase64: raw.split(',')[1] || '', mimeType: file.type || 'image/jpeg' });
+          }
+        };
+        img.onerror = function () { reject(new Error('이미지 파일을 읽을 수 없습니다.')); };
+        img.src = ev.target.result;
+      };
+      reader.onerror = function () { reject(new Error('파일을 열 수 없습니다.')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function callScanImageApi(mode, file) {
+    const hasFb = !!(window.PebblFirebase && window.PebblFirebase.getIdToken);
+    const token = hasFb ? await window.PebblFirebase.getIdToken() : null;
+    if (!token) {
+      const err = new Error('Google 로그인 후 AI 스크린샷 스캔을 사용할 수 있습니다.');
+      err.code = 'AUTH_REQUIRED';
+      throw err;
+    }
+    const imgPayload = await prepareImageForScan(file, 1280);
+    const resp = await fetch('/api/scan-image', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + token
+      },
+      body: JSON.stringify({
+        mode: mode,
+        imageBase64: imgPayload.imageBase64,
+        mimeType: imgPayload.mimeType,
+        today: (appData && appData.today) || new Date().toISOString().slice(0, 10),
+        paymentMethods: getDynamicPaymentMethods(appData)
+      })
+    });
+    const text = await resp.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch (e) {}
+    if (!resp.ok || !json || !json.ok) {
+      const msg = (json && json.error) || ('AI 스캔 요청 실패 (HTTP ' + resp.status + ')');
+      const err = new Error(msg);
+      err.code = (json && json.code) || 'SCAN_ERROR';
+      throw err;
+    }
+    return json;
+  }
 
   function openSmsModal() {
     closeModal('entryModal');
     document.getElementById('smsStepInput').style.display = 'block';
     document.getElementById('smsStepReview').style.display = 'none';
     document.getElementById('smsRawTextarea').value = '';
+    const loadingEl = document.getElementById('receiptScanLoading');
+    if (loadingEl) loadingEl.classList.remove('show');
     smsDraftItems = [];
     openModal('smsModal');
+  }
+
+  function openIsaScanModal() {
+    document.getElementById('isaScanStepUpload').style.display = 'block';
+    document.getElementById('isaScanStepReview').style.display = 'none';
+    const loadingEl = document.getElementById('isaScanLoading');
+    if (loadingEl) loadingEl.classList.remove('show');
+    isaScanDraftItems = [];
+    openModal('isaScanModal');
+  }
+
+  function renderIsaScanReview() {
+    const checked = isaScanDraftItems.filter(function (x) { return x.checked; });
+    const updCnt = checked.filter(function (x) { return x.isUpdate; }).length;
+    const newCnt = checked.length - updCnt;
+    document.getElementById('isaScanReviewSummary').textContent = checked.length + '종 선택 · 업데이트 ' + updCnt + ' / 신규 ' + newCnt;
+    const saveBtn = document.getElementById('isaScanSaveAllBtn');
+    saveBtn.disabled = !checked.length;
+    saveBtn.textContent = checked.length + '종 한 번에 반영';
+
+    document.getElementById('isaScanReviewList').innerHTML = isaScanDraftItems.map(function (it, i) {
+      const badge = it.isUpdate
+        ? '<span class="scan-badge update">기존 업데이트</span>'
+        : '<span class="scan-badge">신규 추가</span>';
+      return '<div class="sms-item-card ' + (it.checked ? '' : 'unchecked') + '" data-isa-scan-idx="' + i + '">' +
+        '<div class="sms-item-top">' +
+          '<input type="checkbox" class="isa-scan-chk" ' + (it.checked ? 'checked' : '') + '>' +
+          badge +
+        '</div>' +
+        '<div class="sms-edit-grid">' +
+          '<input type="text" class="isa-scan-name" value="' + esc(it.name) + '" placeholder="종목명">' +
+          '<input type="text" class="isa-scan-ticker num" value="' + esc(it.ticker || '') + '" placeholder="종목코드(선택)">' +
+        '</div>' +
+        '<div class="isa-scan-grid">' +
+          '<label>수량(주)<input type="number" step="any" class="isa-scan-qty num" value="' + it.qty + '"></label>' +
+          '<label>평균매입가<input type="number" class="isa-scan-avg num" value="' + Math.round(it.avgPrice || 0) + '"></label>' +
+          '<label>현재가<input type="number" class="isa-scan-cur num" value="' + Math.round(it.currentPrice || 0) + '"></label>' +
+        '</div>' +
+      '</div>';
+    }).join('');
   }
 
   function renderSmsReview() {
@@ -1301,6 +1419,8 @@
       b.classList.toggle('active', Number(b.getAttribute('data-onb-val')) === wk);
     });
     document.getElementById('onbPaydayDay').value = s.paydayDay || 25;
+    const onbAdv = document.getElementById('onbPaydayAdvance');
+    if (onbAdv) onbAdv.checked = s.paydayAdvanceOnHoliday !== false;
     const firstCard = (Array.isArray(s.cards) && s.cards[0]) ? s.cards[0].name : '주력 신용카드';
     document.getElementById('onbCardName').value = firstCard;
     openModal('onboardingModal');
@@ -1484,6 +1604,8 @@
     const s = appData.settings;
     document.getElementById('setWeeklyLimit').value = Math.round(Number(s.weeklyDebitLimit || 150000)).toLocaleString('ko-KR');
     document.getElementById('setPaydayDay').value = s.paydayDay;
+    const paydayAdvCb = document.getElementById('setPaydayAdvance');
+    if (paydayAdvCb) paydayAdvCb.checked = s.paydayAdvanceOnHoliday !== false;
     document.getElementById('setCmaGoal').value = Math.round(Number(s.cmaGoal || 3000000)).toLocaleString('ko-KR');
     document.getElementById('setCmaAdd').value = Math.round(Number(s.cmaPlannedAdd || 0)).toLocaleString('ko-KR');
     const trackCb = document.getElementById('setTrackDebt');
@@ -1908,6 +2030,161 @@
       }
     });
 
+    // AI Receipt Screenshot Scan (feeds into #smsStepReview)
+    const receiptPhotoInput = document.getElementById('receiptPhotoInput');
+    if (receiptPhotoInput) {
+      receiptPhotoInput.addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        receiptPhotoInput.value = '';
+        if (!file) return;
+        const loadBox = document.getElementById('receiptScanLoading');
+        if (loadBox) loadBox.classList.add('show');
+        callScanImageApi('receipt', file).then(function (res) {
+          const rawItems = Array.isArray(res.items) ? res.items : [];
+          if (!rawItems.length) {
+            showToast('이미지에서 결제 내역을 찾지 못했습니다. 더 선명한 캡처로 시도해 주세요.', true);
+            return;
+          }
+          const existing = getAllLoadedExpenses();
+          smsDraftItems = rawItems.map(function (it) {
+            const isDup = existing.some(function (ex) {
+              return ex.date === it.date && Math.round(Math.abs(ex.amount)) === Math.round(Math.abs(it.amount));
+            });
+            let warning = '';
+            let warningType = '';
+            let checked = true;
+            if (it.isCancel) { warning = '취소'; warningType = 'cancel'; checked = false; }
+            else if (isDup) { warning = '중복 의심'; warningType = 'dup'; checked = false; }
+            return {
+              checked: checked,
+              date: it.date,
+              item: it.item,
+              amount: it.amount,
+              category: it.category || '변동 생활비',
+              paymentMethod: it.paymentMethod || '체크/생활비',
+              memo: it.memo || 'AI 캡처 스캔',
+              warning: warning,
+              warningType: warningType
+            };
+          });
+          document.getElementById('smsStepInput').style.display = 'none';
+          document.getElementById('smsStepReview').style.display = 'block';
+          renderSmsReview();
+          showToast(smsDraftItems.length + '건의 내역을 AI가 인식했습니다!');
+        }).catch(function (err) {
+          showToast(err && err.message ? err.message : '이미지 분석 실패', true);
+          if (err && err.code === 'AUTH_REQUIRED') {
+            closeModal('smsModal');
+            openConnectModal();
+          }
+        }).finally(function () {
+          if (loadBox) loadBox.classList.remove('show');
+        });
+      });
+    }
+
+    // AI ISA Portfolio Screenshot Scan Modal events
+    const openIsaScanBtn = document.getElementById('openIsaScanBtn');
+    if (openIsaScanBtn) {
+      openIsaScanBtn.addEventListener('click', openIsaScanModal);
+    }
+    const isaPhotoInput = document.getElementById('isaPhotoInput');
+    if (isaPhotoInput) {
+      isaPhotoInput.addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        isaPhotoInput.value = '';
+        if (!file) return;
+        const loadBox = document.getElementById('isaScanLoading');
+        if (loadBox) loadBox.classList.add('show');
+        callScanImageApi('isa', file).then(function (res) {
+          const rawHoldings = Array.isArray(res.holdings) ? res.holdings : [];
+          if (!rawHoldings.length) {
+            showToast('이미지에서 보유 종목을 찾지 못했습니다. 종목명·수량·단가가 보이게 캡처해 주세요.', true);
+            return;
+          }
+          const existing = (appData && appData.isa && appData.isa.etfs) ? appData.isa.etfs : [];
+          isaScanDraftItems = rawHoldings.map(function (h) {
+            const normName = String(h.name || '').replace(/\s+/g, '').toLowerCase();
+            const matched = existing.find(function (ex) {
+              if (h.ticker && ex.ticker && String(ex.ticker).toLowerCase() === String(h.ticker).toLowerCase()) return true;
+              return String(ex.name || '').replace(/\s+/g, '').toLowerCase() === normName;
+            });
+            return {
+              checked: true,
+              id: matched ? matched.id : undefined,
+              isUpdate: !!matched,
+              name: h.name,
+              ticker: h.ticker || (matched ? matched.ticker : ''),
+              qty: h.qty,
+              avgPrice: h.avgPrice,
+              currentPrice: h.currentPrice
+            };
+          });
+          document.getElementById('isaScanStepUpload').style.display = 'none';
+          document.getElementById('isaScanStepReview').style.display = 'block';
+          renderIsaScanReview();
+          showToast(isaScanDraftItems.length + '종의 보유 종목을 인식했습니다!');
+        }).catch(function (err) {
+          showToast(err && err.message ? err.message : 'ISA 이미지 분석 실패', true);
+          if (err && err.code === 'AUTH_REQUIRED') {
+            closeModal('isaScanModal');
+            openConnectModal();
+          }
+        }).finally(function () {
+          if (loadBox) loadBox.classList.remove('show');
+        });
+      });
+    }
+    const isaScanBackBtn = document.getElementById('isaScanBackBtn');
+    if (isaScanBackBtn) {
+      isaScanBackBtn.addEventListener('click', function () {
+        document.getElementById('isaScanStepReview').style.display = 'none';
+        document.getElementById('isaScanStepUpload').style.display = 'block';
+      });
+    }
+    const isaScanReviewList = document.getElementById('isaScanReviewList');
+    if (isaScanReviewList) {
+      isaScanReviewList.addEventListener('input', function (e) {
+        const card = e.target.closest('[data-isa-scan-idx]');
+        if (!card) return;
+        const it = isaScanDraftItems[Number(card.getAttribute('data-isa-scan-idx'))];
+        if (!it) return;
+        it.checked = card.querySelector('.isa-scan-chk').checked;
+        it.name = card.querySelector('.isa-scan-name').value.trim();
+        it.ticker = card.querySelector('.isa-scan-ticker').value.trim();
+        it.qty = Number(card.querySelector('.isa-scan-qty').value || 0);
+        it.avgPrice = Number(card.querySelector('.isa-scan-avg').value || 0);
+        it.currentPrice = Number(card.querySelector('.isa-scan-cur').value || 0);
+        card.classList.toggle('unchecked', !it.checked);
+        const checked = isaScanDraftItems.filter(function (x) { return x.checked; });
+        const updCnt = checked.filter(function (x) { return x.isUpdate; }).length;
+        document.getElementById('isaScanReviewSummary').textContent = checked.length + '종 선택 · 업데이트 ' + updCnt + ' / 신규 ' + (checked.length - updCnt);
+        const saveBtn = document.getElementById('isaScanSaveAllBtn');
+        saveBtn.disabled = !checked.length;
+        saveBtn.textContent = checked.length + '종 한 번에 반영';
+      });
+    }
+    const isaScanSaveAllBtn = document.getElementById('isaScanSaveAllBtn');
+    if (isaScanSaveAllBtn) {
+      isaScanSaveAllBtn.addEventListener('click', function () {
+        const selected = isaScanDraftItems.filter(function (x) { return x.checked && x.name && x.qty >= 0; });
+        if (!selected.length) return;
+        closeModal('isaScanModal');
+        setSyncState('syncing', selected.length + '종 반영 중');
+        JoonAPI.invoke('batchSaveHoldings', [selected]).then(function (data) {
+          highlightedEtfIdx = -1;
+          appData = data;
+          saveLocalCache(data);
+          renderAll(data);
+          setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
+          showToast(selected.length + '종의 포트폴리오가 한 번에 반영되었습니다!');
+        }).catch(function (err) {
+          setSyncState('error', '반영 실패');
+          showToast('포트폴리오 반영 실패: ' + (err.message || err), true);
+        });
+      });
+    }
+
     // SMS Bulk Parser events
     document.getElementById('smsSampleBtn').addEventListener('click', function () {
       const md = ((appData && appData.today) || '2026-12-22').slice(5).replace('-', '/');
@@ -2261,12 +2538,14 @@
         return { label: item.slice(0, 8), item: item, amount: amt, category: isSav ? '비상금/저축' : '변동 생활비', paymentMethod: pay };
       }).filter(Boolean);
 
-      const pd = Math.min(31, Math.max(1, Number(document.getElementById('setPaydayDay').value || 24)));
+      const pd = Math.min(31, Math.max(1, Number(document.getElementById('setPaydayDay').value || 25)));
+      const paydayAdvChecked = !!(document.getElementById('setPaydayAdvance') && document.getElementById('setPaydayAdvance').checked);
       const defaultCardTarget = parseDigits(document.getElementById('setCardTarget').value) || 300000;
       const trackDebtChecked = !!(document.getElementById('setTrackDebt') && document.getElementById('setTrackDebt').checked);
       const payload = Object.assign({}, appData.settings, {
         weeklyDebitLimit: parseDigits(document.getElementById('setWeeklyLimit').value) || 150000,
         paydayDay: pd,
+        paydayAdvanceOnHoliday: paydayAdvChecked,
         cmaGoal: parseDigits(document.getElementById('setCmaGoal').value) || 3000000,
         cmaPlannedAdd: parseDigits(document.getElementById('setCmaAdd').value),
         trackDebt: trackDebtChecked,
@@ -2385,6 +2664,7 @@
         e.preventDefault();
         const weeklyDebitLimit = parseDigits(document.getElementById('onbWeeklyLimit').value) || 150000;
         const paydayDay = Math.min(31, Math.max(1, Number(document.getElementById('onbPaydayDay').value || 25)));
+        const paydayAdvanceOnHoliday = !!(document.getElementById('onbPaydayAdvance') && document.getElementById('onbPaydayAdvance').checked);
         const cardName = document.getElementById('onbCardName').value.trim();
         const seedIsa = !!document.getElementById('onbSeedIsa').checked;
 
@@ -2406,6 +2686,7 @@
         JoonAPI.invoke('completeOnboarding', [{
           weeklyDebitLimit: weeklyDebitLimit,
           paydayDay: paydayDay,
+          paydayAdvanceOnHoliday: paydayAdvanceOnHoliday,
           cards: cards,
           accounts: selectedAccounts,
           seedIsa: seedIsa

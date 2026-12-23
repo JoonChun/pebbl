@@ -78,6 +78,7 @@ service cloud.firestore {
         && s.keys().hasOnly([
           'weeklyDebitLimit',
           'paydayDay',
+          'paydayAdvanceOnHoliday',
           'cmaGoal',
           'cmaPlannedAdd',
           'trackDebt',
@@ -95,6 +96,7 @@ service cloud.firestore {
         ])
         && (!('weeklyDebitLimit' in s) || (s.weeklyDebitLimit is number && s.weeklyDebitLimit >= 0 && s.weeklyDebitLimit <= 1000000000))
         && (!('paydayDay' in s) || (s.paydayDay is int && s.paydayDay >= 1 && s.paydayDay <= 31))
+        && (!('paydayAdvanceOnHoliday' in s) || s.paydayAdvanceOnHoliday is bool)
         && (!('cmaGoal' in s) || (s.cmaGoal is number && s.cmaGoal >= 0 && s.cmaGoal <= 10000000000))
         && (!('cmaPlannedAdd' in s) || (s.cmaPlannedAdd is number && s.cmaPlannedAdd >= 0 && s.cmaPlannedAdd <= 1000000000))
         && (!('trackDebt' in s) || s.trackDebt is bool)
