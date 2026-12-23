@@ -81,16 +81,16 @@
   };
 
   const PUBLIC_PRESETS = [
-    { id: 'pebble', name: '피블 3D', desc: '매트 세라믹 3D 조약돌 캐릭터' },
-    { id: 'sprout', name: '새싹 화분 3D', desc: '성장할수록 꽃이 피는 3D 새싹' },
-    { id: 'pixel',  name: '복셀 버디 3D', desc: '입체 복셀 스타일 캐릭터' },
-    { id: 'custom', name: '내 캐릭터 · 3D', desc: '개인 이미지 또는 3D .glb 모델' }
+    { id: 'pebble', name: '피블', desc: '매트 세라믹 조약돌 캐릭터' },
+    { id: 'sprout', name: '새싹 화분', desc: '성장할수록 꽃이 피는 새싹' },
+    { id: 'pixel',  name: '복셀 버디', desc: '입체 복셀 스타일 캐릭터' },
+    { id: 'custom', name: '내 캐릭터', desc: '개인 이미지 또는 .glb 모델' }
   ];
 
   const OWNER_PRESET = {
     id: 'pebbot',
-    name: '피봇 3D',
-    desc: '오너 전용 자율주행 3D 로봇',
+    name: '피봇',
+    desc: '오너 전용 자율주행 로봇',
     ownerOnly: true
   };
 

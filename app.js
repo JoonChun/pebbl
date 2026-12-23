@@ -1683,7 +1683,7 @@
       const cfg = PebblCharacter.getConfig();
       const presetList = typeof PebblCharacter.getPresets === 'function' ? PebblCharacter.getPresets() : PebblCharacter.PRESETS;
       const preset = presetList.find(function (p) { return p.id === cfg.preset; });
-      elChar.textContent = preset ? preset.name : '피블 3D';
+      elChar.textContent = preset ? preset.name : '피블';
     }
     refreshCloudAccountUI();
   }
