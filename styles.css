@@ -2499,22 +2499,25 @@ dialog.room-dialog::backdrop {
   gap: 8px;
 }
 .boot-pebble-stage {
-  width: 68px;
-  height: 72px;
+  width: 132px;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.boot-pebble-body {
+.boot-stone {
   transform-box: fill-box;
   transform-origin: center bottom;
-  animation: pebblBootHop 0.86s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+  animation: pebblBootHop 1.08s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
 }
-.boot-pebble-shadow {
+.boot-shadow {
   transform-box: fill-box;
   transform-origin: center;
-  animation: pebblBootShadow 0.86s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+  animation: pebblBootShadow 1.08s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
 }
+.boot-p1, .boot-s1 { animation-delay: 0s; }
+.boot-p2, .boot-s2 { animation-delay: 0.16s; }
+.boot-p3, .boot-s3 { animation-delay: 0.32s; }
 .boot-loader-text {
   font-size: 12.5px;
   font-weight: 700;
@@ -2522,18 +2525,20 @@ dialog.room-dialog::backdrop {
   color: var(--ink-sub);
 }
 @keyframes pebblBootHop {
-  0%, 100% { transform: translateY(0) scaleX(1.06) scaleY(0.93); }
-  18% { transform: translateY(0) scaleX(0.95) scaleY(1.05); }
-  48% { transform: translateY(-16px) scaleX(0.97) scaleY(1.03); }
-  78% { transform: translateY(0) scaleX(1.08) scaleY(0.91); }
+  0%, 100% { transform: translateY(0) scaleX(1.04) scaleY(0.95); }
+  16% { transform: translateY(0) scaleX(0.94) scaleY(1.06); }
+  42% { transform: translateY(-16px) scaleX(0.97) scaleY(1.03); }
+  68% { transform: translateY(0) scaleX(1.07) scaleY(0.92); }
+  82% { transform: translateY(-3px) scaleX(1) scaleY(1); }
 }
 @keyframes pebblBootShadow {
-  0%, 100% { transform: scaleX(1.05); opacity: 0.24; }
-  48% { transform: scaleX(0.62); opacity: 0.11; }
-  78% { transform: scaleX(1.1); opacity: 0.26; }
+  0%, 100% { transform: scaleX(1.04); opacity: 0.24; }
+  42% { transform: scaleX(0.58); opacity: 0.1; }
+  68% { transform: scaleX(1.1); opacity: 0.26; }
+  82% { transform: scaleX(0.95); opacity: 0.2; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .boot-pebble-body, .boot-pebble-shadow { animation: none; }
+  .boot-stone, .boot-shadow { animation: none; }
 }
 
 @media (max-width: 420px) {
