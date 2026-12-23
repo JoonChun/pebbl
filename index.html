@@ -602,7 +602,7 @@
           또는 카드 승인 문자·카카오톡 알림·명세서(CSV/표)를 아래에 그대로 붙여넣으세요.
         </p>
         <div class="field full">
-          <textarea id="smsRawTextarea" placeholder="[Web발신]&#10;삼성카드3278 승인 천*준&#10;12,500원 일시불&#10;12/22 12:34 스타벅스코리아&#10;누적 285,340원"></textarea>
+          <textarea id="smsRawTextarea" placeholder="[Web발신]&#10;신용카드 승인 홍*동&#10;12,500원 일시불&#10;12/22 12:34 스타벅스코리아&#10;누적 285,340원"></textarea>
         </div>
         <button type="button" class="btn-primary" id="smsParseBtn">텍스트 자동 분석하기</button>
         <button type="button" class="btn-secondary" id="smsSampleBtn">샘플 문자 넣어보기</button>
@@ -1318,22 +1318,22 @@
             <summary>상태별 이미지 개별 등록 (선택)</summary>
             <div class="char-upload-grid" style="margin-top:8px;">
               <label class="char-upload-btn">
-                <span class="char-upload-label">여유 순항</span>
+                <span class="char-upload-label">예산 여유</span>
                 <span class="char-upload-status" id="uploadStatus-happy">선택</span>
                 <input type="file" accept="image/*" data-char-upload="happy" hidden>
               </label>
               <label class="char-upload-btn">
-                <span class="char-upload-label">안정 순항</span>
+                <span class="char-upload-label">예산 보통</span>
                 <span class="char-upload-status" id="uploadStatus-steady">선택</span>
                 <input type="file" accept="image/*" data-char-upload="steady" hidden>
               </label>
               <label class="char-upload-btn">
-                <span class="char-upload-label">한도 초과</span>
+                <span class="char-upload-label">예산 초과</span>
                 <span class="char-upload-status" id="uploadStatus-warn">선택</span>
                 <input type="file" accept="image/*" data-char-upload="warn" hidden>
               </label>
               <label class="char-upload-btn">
-                <span class="char-upload-label">집중 상환</span>
+                <span class="char-upload-label">상환 필요</span>
                 <span class="char-upload-status" id="uploadStatus-danger">선택</span>
                 <input type="file" accept="image/*" data-char-upload="danger" hidden>
               </label>

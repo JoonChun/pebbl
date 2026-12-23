@@ -3,10 +3,10 @@
  *
  * Renders a frameless, borderless 3D-shaded companion directly on the open canvas
  * with soft ambient + contact floor shadows and reacts to 4 financial states:
- *   - 'happy'  : 부채 제로 순항
- *   - 'steady' : 안정 순항 중
- *   - 'warn'   : 주간 한도 초과
- *   - 'danger' : 집중 상환 중
+ *   - 'happy'  : 예산 여유
+ *   - 'steady' : 예산 보통
+ *   - 'warn'   : 예산 초과
+ *   - 'danger' : 상환 필요
  *
  * Future personal 3D modeling (.glb / Spline / Three.js):
  *   - Setting a .glb URL automatically mounts a transparent <model-viewer> stage
@@ -45,22 +45,22 @@
 
   const STATE_META = {
     happy: {
-      label: '부채 제로 순항',
+      label: '예산 여유',
       topLight: '#6EE7B7', topMid: '#10B981', topDeep: '#047857',
       bounce: 'rgba(16, 185, 129, 0.22)'
     },
     steady: {
-      label: '안정 순항 중',
+      label: '예산 보통',
       topLight: '#5EEAD4', topMid: '#0F766E', topDeep: '#115E59',
       bounce: 'rgba(15, 118, 110, 0.18)'
     },
     warn: {
-      label: '주간 한도 초과',
+      label: '예산 초과',
       topLight: '#FDE68A', topMid: '#D97706', topDeep: '#92400E',
       bounce: 'rgba(217, 119, 6, 0.20)'
     },
     danger: {
-      label: '집중 상환 중',
+      label: '상환 필요',
       topLight: '#FCA5A5', topMid: '#DC2626', topDeep: '#991B1B',
       bounce: 'rgba(220, 38, 38, 0.18)'
     }

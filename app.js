@@ -407,11 +407,11 @@
     tag.classList.remove('happy', 'warn', 'danger');
 
     let stateKey = 'steady';
-    let stateLabel = '안정 순항 중';
+    let stateLabel = '예산 보통';
 
     if (isOver) {
       stateKey = 'warn';
-      stateLabel = '주간 한도 초과';
+      stateLabel = '예산 초과';
       dot.classList.add('warn');
       tag.classList.add('warn');
       head.textContent = '이번 주 생활비가 ' + fmtWon(wk - wkLimit) + ' 넘었어요';
@@ -420,16 +420,16 @@
         : '일요일까지 소비 속도만 늦추면 회복할 수 있어요';
     } else if (trackDebt && rev > revThresh) {
       stateKey = 'danger';
-      stateLabel = '집중 상환 중';
+      stateLabel = '상환 필요';
       dot.classList.add('danger');
       tag.classList.add('danger');
-      head.textContent = debtLabel + ' ' + fmtCompactWon(rev) + '원 집중 방어 중';
+      head.textContent = debtLabel + ' ' + fmtCompactWon(rev) + '원 상환 필요';
       sub.textContent = revPlan > 0
         ? cd.shortLabel + ' ' + fmtCompactWon(revPlan) + ' 상환 예정 · 주간 잔여 ' + fmtWon(wkRemain)
         : '신규 할부·신용결제를 줄이고 원금부터 낮춰봐요';
     } else if (trackDebt && rev > 0) {
       stateKey = 'steady';
-      stateLabel = '안정 순항 중';
+      stateLabel = '예산 보통';
       head.textContent = '이번 주 생활비 ' + fmtWon(wkRemain) + ' 남았어요';
       sub.textContent = debtLabel + ' ' + fmtWon(rev) + ' · 꾸준히 줄어들고 있어요';
     } else if (trackDebt && rev === 0 && revPlan > 0) {
@@ -437,21 +437,21 @@
       stateLabel = '부채 완납';
       dot.classList.add('happy');
       tag.classList.add('happy');
-      head.textContent = '부채 완납! 평시 저축 모드예요';
+      head.textContent = '부채 완납! 저축에 집중할 수 있어요';
       sub.textContent = '이번 주 생활비 잔여 ' + fmtWon(wkRemain);
     } else {
       const wkRatio = wkLimit > 0 ? wk / wkLimit : 0;
       if (wkRatio <= 0.5) {
         stateKey = 'happy';
-        stateLabel = '여유 순항 중';
+        stateLabel = '예산 여유';
         dot.classList.add('happy');
         tag.classList.add('happy');
         head.textContent = wk === 0
-          ? '이번 주 아직 무지출! 깔끔하게 시작했어요'
-          : '이번 주 생활비 ' + fmtWon(wkRemain) + ' 여유 있어요';
+          ? '이번 주 아직 지출이 없어요'
+          : '이번 주 생활비 ' + fmtWon(wkRemain) + ' 남았어요';
       } else {
         stateKey = 'steady';
-        stateLabel = '안정 순항 중';
+        stateLabel = '예산 보통';
         head.textContent = '이번 주 생활비 ' + fmtWon(wkRemain) + ' 남았어요';
       }
       sub.textContent = cmaNow < cmaGoal
@@ -2189,9 +2189,9 @@
     document.getElementById('smsSampleBtn').addEventListener('click', function () {
       const md = ((appData && appData.today) || '2026-12-22').slice(5).replace('-', '/');
       document.getElementById('smsRawTextarea').value =
-        '[Web발신]\n삼성카드3278 승인 천*준\n14,800원 일시불\n' + md + ' 12:25 샐러디 강남점\n누적 287,640원\n\n' +
+        '[Web발신]\n신용카드 승인 홍*동\n14,800원 일시불\n' + md + ' 12:25 샐러디 강남점\n누적 287,640원\n\n' +
         '[Web발신]\n체크카드 출금\n4,500원\n' + md + ' 13:10 메가MGC커피\n잔액 480,500원\n\n' +
-        '[Web발신]\n현대카드4318 승인취소\n29,000원 일시불\n' + md + ' 테스트가맹점';
+        '[Web발신]\n신용카드 승인취소\n29,000원 일시불\n' + md + ' 테스트가맹점';
     });
 
     document.getElementById('smsParseBtn').addEventListener('click', function () {
