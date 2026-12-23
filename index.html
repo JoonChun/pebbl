@@ -73,11 +73,11 @@
             </span>
             <div class="char-stage-right">
               <span class="payday-text num" id="paydayDdayPill">월급 -</span>
-              <button type="button" class="char-customize-link" id="openCharacterModalBtn" aria-label="개인 캐릭터 설정">캐릭터 설정</button>
+              <button type="button" class="char-customize-link" id="openCharacterModalBtn" aria-label="캐릭터 룸 및 작업실 열기">캐릭터 룸 →</button>
             </div>
           </div>
 
-          <button type="button" class="char-viewport" id="characterViewport" aria-label="캐릭터 상태 및 개인 설정 열기"></button>
+          <button type="button" class="char-viewport" id="characterViewport" aria-label="캐릭터 룸 열기"></button>
 
           <div class="char-copy">
             <p class="char-headline" id="companionHeadline">데이터를 불러오고 있어요</p>
@@ -1274,88 +1274,232 @@
     </div>
   </div>
 
-  <!-- MODAL 6: Personal Character & Future 3D Model Slot Settings -->
-  <div class="modal-backdrop" id="characterModal" role="dialog" aria-modal="true" aria-labelledby="characterSheetTitle">
-    <div class="sheet">
-      <div class="sheet-handle"></div>
-      <div class="sheet-head">
-        <h2 class="sheet-title" id="characterSheetTitle">개인 캐릭터 설정</h2>
-        <button class="sheet-close" type="button" data-close-modal="characterModal" aria-label="닫기">×</button>
-      </div>
-      <p class="tile-meta" style="margin:0 0 14px;">기본 모습만 표시되며, 실제 재정 상태 변화에 따라 홈 화면에서 자연스럽게 반응합니다.</p>
+  <!-- FULL-SCREEN CHARACTER ROOM & STUDIO WORKSPACE (Native <dialog>) -->
+  <dialog class="room-dialog" id="characterRoomDialog" aria-labelledby="roomTitle">
+    <div class="room-shell">
+      <header class="room-topbar">
+        <div class="room-topbar-left">
+          <button type="button" class="room-back-btn" id="closeRoomBtn" aria-label="홈으로 돌아가기">← 홈</button>
+          <h1 class="room-title" id="roomTitle">캐릭터 룸</h1>
+        </div>
+        <div class="room-tablist" role="tablist" aria-label="캐릭터 룸 영역 전환">
+          <button type="button" class="room-tab-btn" id="roomTabBtn" role="tab" aria-selected="true" data-room-tab="room">룸</button>
+          <button type="button" class="room-tab-btn" id="studioTabBtn" role="tab" aria-selected="false" data-room-tab="studio">작업실</button>
+        </div>
+      </header>
 
-      <!-- Default Idle Preview Only (state reactions stay hidden until triggered) -->
-      <div class="char-preview-stage">
-        <div class="char-preview-viewport" id="charModalPreview"></div>
-      </div>
-
-      <form id="characterForm">
-        <div class="char-preset-grid" id="charPresetGrid"></div>
-
-        <div class="form-grid" style="margin-top:14px;">
-          <div class="field full">
-            <label for="charNameInput">캐릭터 이름 (선택)</label>
-            <input type="text" id="charNameInput" maxlength="20" placeholder="비워두면 상태만 깔끔하게 표시">
+      <div class="room-scroll">
+        <!-- Persistent Live Diorama Stage -->
+        <div class="room-stage" id="roomStage" data-room-theme="studio">
+          <div class="room-stage-hud">
+            <span class="room-hud-pill num" id="roomHudLevel">Lv.1 · 새 출발</span>
+            <span class="room-hud-pill" id="roomHudState">예산 보통</span>
           </div>
+          <div class="room-bg-layer" aria-hidden="true"></div>
+          <div class="room-char-layer" id="charModalPreview"></div>
         </div>
 
-        <!-- Custom Image / Future 3D Model Panel (shown when 'custom' preset is chosen) -->
-        <div id="charCustomPanel" class="settings-section" style="display:none;">
-          <div class="settings-section-title">
-            <span>내 캐릭터 이미지 업로드 (투명 PNG 권장)</span>
-            <button type="button" class="mini-add-btn" id="clearCustomImagesBtn">초기화</button>
-          </div>
-          <p class="tile-meta" style="margin:0 0 10px;">기본 이미지를 등록하거나, 추후 재정 상태별 이미지·3D 모델을 연결할 수 있습니다.</p>
-          <div class="char-upload-grid">
-            <label class="char-upload-btn" style="grid-column:1 / -1;">
-              <span class="char-upload-label">기본 이미지</span>
-              <span class="char-upload-status" id="uploadStatus-default">선택</span>
-              <input type="file" accept="image/*" data-char-upload="default" hidden>
-            </label>
-          </div>
-
-          <details class="char-advanced-details">
-            <summary>상태별 이미지 개별 등록 (선택)</summary>
-            <div class="char-upload-grid" style="margin-top:8px;">
-              <label class="char-upload-btn">
-                <span class="char-upload-label">예산 여유</span>
-                <span class="char-upload-status" id="uploadStatus-happy">선택</span>
-                <input type="file" accept="image/*" data-char-upload="happy" hidden>
-              </label>
-              <label class="char-upload-btn">
-                <span class="char-upload-label">예산 보통</span>
-                <span class="char-upload-status" id="uploadStatus-steady">선택</span>
-                <input type="file" accept="image/*" data-char-upload="steady" hidden>
-              </label>
-              <label class="char-upload-btn">
-                <span class="char-upload-label">예산 초과</span>
-                <span class="char-upload-status" id="uploadStatus-warn">선택</span>
-                <input type="file" accept="image/*" data-char-upload="warn" hidden>
-              </label>
-              <label class="char-upload-btn">
-                <span class="char-upload-label">상환 필요</span>
-                <span class="char-upload-status" id="uploadStatus-danger">선택</span>
-                <input type="file" accept="image/*" data-char-upload="danger" hidden>
-              </label>
+        <!-- TAB PANEL 1: MY ROOM (Growth, Themes, Props, Wall Note) -->
+        <div id="roomPanelRoom" role="tabpanel" aria-labelledby="roomTabBtn">
+          <div class="room-card">
+            <div class="room-card-head">
+              <h2 class="room-card-title" id="roomGrowthTitle">Lv.1 · 새 출발</h2>
+              <span class="room-card-sub num" id="roomGrowthPct">0%</span>
             </div>
-          </details>
-
-          <div class="settings-section" style="margin-top:14px;">
-            <div class="settings-section-title"><span>추후 3D 모델링 연동 슬롯 (GLB / Spline)</span></div>
-            <div class="form-grid">
-              <div class="field full">
-                <label for="charModel3dUrl">3D 모델 URL (선택)</label>
-                <input type="url" id="charModel3dUrl" placeholder="https://.../my-character.glb">
+            <div class="room-growth-bar"><div class="room-growth-fill" id="roomGrowthFill" style="width:0%;"></div></div>
+            <p class="tile-meta" id="roomGrowthHint" style="margin:0 0 10px;">기록과 예산 습관이 쌓이면 새 공간과 소품이 열려요.</p>
+            <div class="room-stat-row">
+              <div class="room-stat-chip">
+                <span class="room-stat-k">누적 기록</span>
+                <span class="room-stat-v num" id="roomStatRecords">0건</span>
+              </div>
+              <div class="room-stat-chip">
+                <span class="room-stat-k">예산 성공</span>
+                <span class="room-stat-v num" id="roomStatWeeks">0주</span>
+              </div>
+              <div class="room-stat-chip">
+                <span class="room-stat-k">비상금 목표</span>
+                <span class="room-stat-v num" id="roomStatGoal">0%</span>
               </div>
             </div>
-            <p class="tile-meta" style="margin:6px 0 0;"><code>PebblCharacter.registerRenderer('model3d', ...)</code> 훅을 통해 개인별 3D 모델과 상태 클립을 그대로 연결할 수 있습니다.</p>
+          </div>
+
+          <div class="room-card">
+            <div class="room-card-head">
+              <h2 class="room-card-title">방 분위기</h2>
+              <span class="room-card-sub">레벨별 공간 해금</span>
+            </div>
+            <div class="room-theme-grid" id="roomThemeGrid"></div>
+          </div>
+
+          <div class="room-card">
+            <div class="room-card-head">
+              <h2 class="room-card-title">소품 배치</h2>
+              <span class="room-card-sub">탭해서 방에 놓기</span>
+            </div>
+            <div class="room-prop-grid" id="roomPropGrid"></div>
+          </div>
+
+          <div class="room-card">
+            <div class="room-card-head" style="margin-bottom:8px;">
+              <h2 class="room-card-title">방 한 줄 메모</h2>
+              <span class="room-card-sub">메모 액자(Lv.2)에 표시</span>
+            </div>
+            <div class="field full">
+              <input type="text" id="roomNoteInput" maxlength="28" placeholder="예: 이번 달 무지출 5일 도전">
+            </div>
           </div>
         </div>
 
-        <button type="submit" class="btn-primary">캐릭터 저장</button>
-      </form>
+        <!-- TAB PANEL 2: STUDIO WORKSPACE (Preset, Stage Sliders, Custom Images, Evolution Slots, 3D GLB) -->
+        <div id="roomPanelStudio" role="tabpanel" aria-labelledby="studioTabBtn" hidden>
+          <form id="characterForm">
+            <div class="room-card">
+              <div class="room-card-head">
+                <h2 class="room-card-title">캐릭터 선택</h2>
+                <span class="room-card-sub">홈 화면에 바로 반영</span>
+              </div>
+              <div class="char-preset-grid" id="charPresetGrid"></div>
+
+              <div class="form-grid" style="margin-top:12px;">
+                <div class="field full">
+                  <label for="charNameInput">캐릭터 이름 (선택)</label>
+                  <input type="text" id="charNameInput" maxlength="20" placeholder="비워두면 상태만 깔끔하게 표시">
+                </div>
+              </div>
+            </div>
+
+            <div class="room-card">
+              <div class="room-card-head">
+                <h2 class="room-card-title">스테이지 배치 조정</h2>
+                <button type="button" class="mini-add-btn" id="resetStageSlidersBtn">기본값</button>
+              </div>
+              <div class="studio-slider-list">
+                <label class="studio-slider-row">
+                  <span class="studio-slider-head"><span>크기</span><span class="studio-slider-val num" id="studioScaleVal">100%</span></span>
+                  <input type="range" class="studio-range" id="studioScaleRange" min="75" max="135" step="5" value="100">
+                </label>
+                <label class="studio-slider-row">
+                  <span class="studio-slider-head"><span>높낮이</span><span class="studio-slider-val num" id="studioOffsetYVal">0px</span></span>
+                  <input type="range" class="studio-range" id="studioOffsetYRange" min="-18" max="18" step="2" value="0">
+                </label>
+                <label class="studio-slider-row">
+                  <span class="studio-slider-head"><span>바닥 그림자</span><span class="studio-slider-val num" id="studioShadowVal">100%</span></span>
+                  <input type="range" class="studio-range" id="studioShadowRange" min="30" max="140" step="10" value="100">
+                </label>
+              </div>
+            </div>
+
+            <!-- Custom Image / Evolution Slots / 3D Model Studio (shown when 'custom' preset is chosen) -->
+            <div id="charCustomPanel" style="display:none;">
+              <div class="room-card">
+                <div class="room-card-head">
+                  <h2 class="room-card-title">커스텀 이미지 · 진화 슬롯</h2>
+                  <button type="button" class="mini-add-btn" id="clearCustomImagesBtn">초기화</button>
+                </div>
+                <p class="tile-meta" style="margin:0 0 10px;">배경이 투명한 PNG 이미지를 올리면 바닥 그림자와 함께 룸과 홈에 자연스럽게 올라갑니다.</p>
+                <div class="char-upload-grid">
+                  <label class="char-upload-btn" style="grid-column:1 / -1;">
+                    <span class="char-upload-label">기본 이미지</span>
+                    <span class="char-upload-status" id="uploadStatus-default">선택</span>
+                    <input type="file" accept="image/*" data-char-upload="default" hidden>
+                  </label>
+                </div>
+
+                <details class="char-advanced-details">
+                  <summary>상태별 표정 이미지 등록 (선택)</summary>
+                  <div class="char-upload-grid" style="margin-top:8px;">
+                    <label class="char-upload-btn">
+                      <span class="char-upload-label">예산 여유</span>
+                      <span class="char-upload-status" id="uploadStatus-happy">선택</span>
+                      <input type="file" accept="image/*" data-char-upload="happy" hidden>
+                    </label>
+                    <label class="char-upload-btn">
+                      <span class="char-upload-label">예산 보통</span>
+                      <span class="char-upload-status" id="uploadStatus-steady">선택</span>
+                      <input type="file" accept="image/*" data-char-upload="steady" hidden>
+                    </label>
+                    <label class="char-upload-btn">
+                      <span class="char-upload-label">예산 초과</span>
+                      <span class="char-upload-status" id="uploadStatus-warn">선택</span>
+                      <input type="file" accept="image/*" data-char-upload="warn" hidden>
+                    </label>
+                    <label class="char-upload-btn">
+                      <span class="char-upload-label">상환 필요</span>
+                      <span class="char-upload-status" id="uploadStatus-danger">선택</span>
+                      <input type="file" accept="image/*" data-char-upload="danger" hidden>
+                    </label>
+                  </div>
+                </details>
+
+                <details class="char-advanced-details">
+                  <summary>성장 단계별 진화 슬롯 Lv.1~Lv.4 (선택)</summary>
+                  <div class="char-upload-grid" style="margin-top:8px;">
+                    <label class="char-upload-btn">
+                      <span class="char-upload-label">Lv.1 새 출발</span>
+                      <span class="char-upload-status" id="uploadStage-lv1">선택</span>
+                      <input type="file" accept="image/*" data-stage-upload="lv1" hidden>
+                    </label>
+                    <label class="char-upload-btn">
+                      <span class="char-upload-label">Lv.2 꾸준한 리듬</span>
+                      <span class="char-upload-status" id="uploadStage-lv2">선택</span>
+                      <input type="file" accept="image/*" data-stage-upload="lv2" hidden>
+                    </label>
+                    <label class="char-upload-btn">
+                      <span class="char-upload-label">Lv.3 단단한 습관</span>
+                      <span class="char-upload-status" id="uploadStage-lv3">선택</span>
+                      <input type="file" accept="image/*" data-stage-upload="lv3" hidden>
+                    </label>
+                    <label class="char-upload-btn">
+                      <span class="char-upload-label">Lv.4 피블 마스터</span>
+                      <span class="char-upload-status" id="uploadStage-lv4">선택</span>
+                      <input type="file" accept="image/*" data-stage-upload="lv4" hidden>
+                    </label>
+                  </div>
+                </details>
+              </div>
+
+              <div class="room-card">
+                <div class="room-card-head">
+                  <h2 class="room-card-title">3D 모델링 작업대 (GLB)</h2>
+                  <span class="room-card-sub">360° 회전 미리보기</span>
+                </div>
+                <label class="scan-drop-btn" for="studioGlbFileInput" style="margin-bottom:10px;">
+                  <div>
+                    <strong>로컬 .glb 모델 바로 테스트</strong>
+                    <span id="studioGlbFileName">Blender·Spline에서 뽑은 .glb를 즉시 올려 확인</span>
+                  </div>
+                  <span class="scan-drop-pill">파일 열기</span>
+                  <input type="file" id="studioGlbFileInput" accept=".glb,.gltf" hidden>
+                </label>
+                <div class="form-grid">
+                  <div class="field full">
+                    <label for="charModel3dUrl">영구 3D 모델 URL (선택)</label>
+                    <input type="url" id="charModel3dUrl" placeholder="https://.../my-character.glb">
+                  </div>
+                </div>
+                <details class="char-advanced-details">
+                  <summary>애니메이션 클립 이름 매핑 (선택)</summary>
+                  <div class="form-grid" style="margin-top:8px;">
+                    <div class="field"><label for="clipHappy">예산 여유</label><input type="text" id="clipHappy" placeholder="cheer"></div>
+                    <div class="field"><label for="clipSteady">예산 보통</label><input type="text" id="clipSteady" placeholder="idle"></div>
+                    <div class="field"><label for="clipWarn">예산 초과</label><input type="text" id="clipWarn" placeholder="alert"></div>
+                    <div class="field"><label for="clipDanger">상환 필요</label><input type="text" id="clipDanger" placeholder="focus"></div>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <div class="studio-actions-row">
+              <button type="button" class="btn-secondary" id="resetCharacterAllBtn">초기화</button>
+              <button type="submit" class="btn-primary">작업실 설정 저장</button>
+            </div>
+          </form>
+        </div>
+      </div>
     </div>
-  </div>
+    <div class="toast" id="roomToast" role="status" aria-live="polite"></div>
+  </dialog>
 
   <!-- Custom Confirm Dialog -->
   <div class="dialog-backdrop" id="confirmDialog" role="alertdialog" aria-modal="true">

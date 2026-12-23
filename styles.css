@@ -2026,6 +2026,371 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .empty-state { text-align: center; padding: 28px 12px; color: var(--ink-muted); font-size: 13.5px; }
 .foot-note { font-size: 11.5px; color: var(--ink-muted); text-align: center; margin: 8px 0 0; line-height: 1.5; }
 
+/* Full-screen Character Room & Studio Workspace (Native <dialog>) */
+dialog.room-dialog {
+  margin: 0;
+  padding: 0;
+  border: none;
+  width: 100%;
+  max-width: 100vw;
+  height: 100%;
+  max-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+dialog.room-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.room-dialog::backdrop {
+  background: rgba(15, 18, 24, 0.56);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.room-shell {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.room-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.room-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.room-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.room-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0;
+  white-space: nowrap;
+}
+.room-tablist {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.room-tab-btn {
+  position: relative;
+  height: 34px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.room-tab-btn[aria-selected="true"] {
+  color: var(--ink);
+}
+.room-tab-btn[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 8px 0;
+  border-block-end: 2.5px solid var(--ink);
+  border-radius: 2px;
+}
+.room-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px calc(24px + env(safe-area-inset-bottom));
+}
+
+/* Architectural Live Room Stage */
+.room-stage {
+  position: relative;
+  width: 100%;
+  height: 236px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #F8F5EE 0%, #EFEAE0 68%, #E6DFD1 100%);
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+[data-theme="dark"] .room-stage {
+  background: linear-gradient(180deg, #1E222A 0%, #191C23 68%, #14171D 100%);
+}
+.room-stage[data-room-theme="sunroom"] {
+  background: linear-gradient(180deg, #FAF4E8 0%, #F2E8D5 68%, #E7DBC5 100%);
+}
+[data-theme="dark"] .room-stage[data-room-theme="sunroom"] {
+  background: linear-gradient(180deg, #25231E 0%, #1D1C18 68%, #161512 100%);
+}
+.room-stage[data-room-theme="desk"] {
+  background: linear-gradient(180deg, #F3ECE1 0%, #E9DFCF 68%, #DED2BE 100%);
+}
+[data-theme="dark"] .room-stage[data-room-theme="desk"] {
+  background: linear-gradient(180deg, #231F1B 0%, #1B1815 68%, #141210 100%);
+}
+.room-stage[data-room-theme="night"] {
+  background: linear-gradient(180deg, #1F2430 0%, #181C25 68%, #12151C 100%);
+}
+.room-bg-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.room-diorama-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.room-char-layer {
+  position: relative;
+  z-index: 2;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.room-stage-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 3;
+  pointer-events: none;
+}
+.room-hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(8px);
+  color: #1F2329;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid rgba(31, 35, 41, 0.08);
+}
+[data-theme="dark"] .room-hud-pill,
+.room-stage[data-room-theme="night"] .room-hud-pill {
+  background: rgba(20, 23, 29, 0.74);
+  color: #F4F4F5;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Growth & Room Controls */
+.room-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+.room-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.room-card-title {
+  font-size: 14px;
+  font-weight: 800;
+  margin: 0;
+}
+.room-card-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.room-growth-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg-recessed);
+  overflow: hidden;
+  margin: 8px 0 10px;
+}
+.room-growth-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--pos);
+  transition: width 0.35s ease;
+}
+.room-stat-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.room-stat-chip {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--bg-recessed);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.room-stat-k {
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+.room-stat-v {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.room-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.room-theme-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 13px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+.room-theme-btn.active {
+  border-color: var(--ink);
+  background: var(--bg-recessed);
+}
+.room-theme-btn.locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.room-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  flex-shrink: 0;
+}
+.room-theme-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  display: block;
+}
+.room-theme-meta {
+  font-size: 11px;
+  color: var(--ink-muted);
+  display: block;
+}
+
+.room-prop-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.room-prop-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.room-prop-chip.active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+.room-prop-chip.locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.room-prop-lock {
+  font-size: 10.5px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+/* Studio Workspace Sliders & 3D Dropzone */
+.studio-slider-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.studio-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.studio-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.studio-slider-val {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+.studio-range {
+  width: 100%;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+.studio-actions-row {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+.studio-actions-row .btn-secondary,
+.studio-actions-row .btn-primary {
+  margin-top: 0;
+}
+
 @media (max-width: 420px) {
   .hero-kpi { font-size: 27px; }
   .tile-val { font-size: 16px; }

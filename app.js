@@ -92,10 +92,11 @@
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
     if (window.PebblCharacter) {
+      const growth = PebblCharacter.computeGrowth(appData);
       const vp = document.getElementById('characterViewport');
-      if (vp) PebblCharacter.render(vp, currentFinancialState, { size: 128 });
-      const modalPv = document.getElementById('charModalPreview');
-      if (modalPv && charModalDraft) PebblCharacter.render(modalPv, 'steady', { size: 112, config: charModalDraft });
+      if (vp) PebblCharacter.render(vp, currentFinancialState, { size: 128, level: growth.level });
+      const roomDlg = document.getElementById('characterRoomDialog');
+      if (roomDlg && roomDlg.open && charModalDraft) refreshCharacterRoomUi();
     }
   }
 
@@ -126,7 +127,8 @@
   }
 
   function showToast(msg, isError) {
-    const el = document.getElementById('toast');
+    const roomDlg = document.getElementById('characterRoomDialog');
+    const el = (roomDlg && roomDlg.open && document.getElementById('roomToast')) || document.getElementById('toast');
     el.textContent = msg;
     el.classList.toggle('error', !!isError);
     el.classList.add('show');
@@ -461,10 +463,11 @@
 
     currentFinancialState = stateKey;
     const charCfg = window.PebblCharacter ? PebblCharacter.getConfig() : null;
+    const growth = window.PebblCharacter ? PebblCharacter.computeGrowth(data) : { level: 1 };
     tag.textContent = (charCfg && charCfg.name) ? (charCfg.name + ' · ' + stateLabel) : stateLabel;
 
     if (window.PebblCharacter && viewport) {
-      PebblCharacter.render(viewport, stateKey, { size: 128, config: charCfg });
+      PebblCharacter.render(viewport, stateKey, { size: 128, config: charCfg, level: growth.level });
     }
   }
 
@@ -1658,10 +1661,123 @@
     openModal('connectModal');
   }
 
-  /* ---------------- Personal Character Modal ---------------- */
+  /* ---------------- Character Room & Studio Workspace ---------------- */
 
-  function refreshCharacterModalUi() {
+  let activeRoomTab = 'room';
+  let studioLocalGlbUrl = '';
+
+  function revokeStudioLocalGlb() {
+    if (studioLocalGlbUrl) {
+      try { URL.revokeObjectURL(studioLocalGlbUrl); } catch (e) {}
+      studioLocalGlbUrl = '';
+    }
+  }
+
+  function switchRoomTab(tabKey) {
+    activeRoomTab = tabKey === 'studio' ? 'studio' : 'room';
+    const roomBtn = document.getElementById('roomTabBtn');
+    const studioBtn = document.getElementById('studioTabBtn');
+    const roomPanel = document.getElementById('roomPanelRoom');
+    const studioPanel = document.getElementById('roomPanelStudio');
+    if (roomBtn) roomBtn.setAttribute('aria-selected', activeRoomTab === 'room' ? 'true' : 'false');
+    if (studioBtn) studioBtn.setAttribute('aria-selected', activeRoomTab === 'studio' ? 'true' : 'false');
+    if (roomPanel) roomPanel.hidden = activeRoomTab !== 'room';
+    if (studioPanel) studioPanel.hidden = activeRoomTab !== 'studio';
+    const scroller = document.querySelector('#characterRoomDialog .room-scroll');
+    if (scroller) scroller.scrollTop = 0;
+    refreshCharacterRoomUi();
+  }
+
+  function syncStudioSlidersFromDraft() {
+    if (!charModalDraft) return;
+    const st = charModalDraft.stage || { scale: 1, offsetY: 0, shadowOpacity: 1 };
+    const scalePct = Math.round((st.scale || 1) * 100);
+    const offsetY = Math.round(st.offsetY || 0);
+    const shadowPct = Math.round((st.shadowOpacity !== undefined ? st.shadowOpacity : 1) * 100);
+
+    const rScale = document.getElementById('studioScaleRange');
+    const rOffset = document.getElementById('studioOffsetYRange');
+    const rShadow = document.getElementById('studioShadowRange');
+    if (rScale) rScale.value = String(scalePct);
+    if (rOffset) rOffset.value = String(offsetY);
+    if (rShadow) rShadow.value = String(shadowPct);
+
+    const vScale = document.getElementById('studioScaleVal');
+    const vOffset = document.getElementById('studioOffsetYVal');
+    const vShadow = document.getElementById('studioShadowVal');
+    if (vScale) vScale.textContent = scalePct + '%';
+    if (vOffset) vOffset.textContent = (offsetY > 0 ? '+' : '') + offsetY + 'px';
+    if (vShadow) vShadow.textContent = shadowPct + '%';
+  }
+
+  function refreshCharacterRoomUi() {
     if (!window.PebblCharacter || !charModalDraft) return;
+    const growth = PebblCharacter.computeGrowth(appData);
+    const roomCfg = charModalDraft.room || { theme: 'studio', props: ['rug', 'lamp', 'plant'], note: '' };
+    const stateMeta = (PebblCharacter.STATE_META && PebblCharacter.STATE_META[currentFinancialState]) || { label: '예산 보통' };
+
+    // 1. Live Diorama Stage (Room uses real current state; Studio uses neutral 'steady' so built-in reactions stay unspoiled)
+    const stageEl = document.getElementById('roomStage');
+    if (stageEl) {
+      const stageState = activeRoomTab === 'studio' ? 'steady' : currentFinancialState;
+      PebblCharacter.renderRoomStage(stageEl, stageState, growth, {
+        size: 136,
+        config: charModalDraft,
+        previewModelUrl: studioLocalGlbUrl
+      });
+    }
+
+    const hudLv = document.getElementById('roomHudLevel');
+    const hudSt = document.getElementById('roomHudState');
+    if (hudLv) hudLv.textContent = 'Lv.' + growth.level + ' · ' + growth.title;
+    if (hudSt) hudSt.textContent = (charModalDraft.name ? (charModalDraft.name + ' · ') : '') + stateMeta.label;
+
+    // 2. Room Tab: Growth Card, Theme Picker, Prop Picker
+    const gTitle = document.getElementById('roomGrowthTitle');
+    const gPct = document.getElementById('roomGrowthPct');
+    const gFill = document.getElementById('roomGrowthFill');
+    const gHint = document.getElementById('roomGrowthHint');
+    if (gTitle) gTitle.textContent = 'Lv.' + growth.level + ' · ' + growth.title;
+    if (gPct) gPct.textContent = growth.level >= 4 ? 'MAX' : (growth.progressPct + '%');
+    if (gFill) gFill.style.width = growth.progressPct + '%';
+    if (gHint) gHint.textContent = growth.nextHint;
+
+    const stRec = document.getElementById('roomStatRecords');
+    const stWk = document.getElementById('roomStatWeeks');
+    const stGoal = document.getElementById('roomStatGoal');
+    if (stRec) stRec.textContent = growth.totalRecords + '건';
+    if (stWk) stWk.textContent = growth.budgetWeeks + '주';
+    if (stGoal) stGoal.textContent = growth.goalPct + '%';
+
+    const themeGrid = document.getElementById('roomThemeGrid');
+    if (themeGrid && Array.isArray(PebblCharacter.ROOM_THEMES)) {
+      themeGrid.innerHTML = PebblCharacter.ROOM_THEMES.map(function (t) {
+        const locked = growth.level < t.minLevel;
+        const active = !locked && roomCfg.theme === t.id;
+        return '<button type="button" class="room-theme-btn' + (active ? ' active' : '') + (locked ? ' locked' : '') + '" data-room-theme-pick="' + esc(t.id) + '" data-min-level="' + t.minLevel + '">' +
+          '<span class="room-swatch" style="background:' + esc(t.swatch) + ';"></span>' +
+          '<span style="min-width:0;">' +
+            '<span class="room-theme-name">' + esc(t.name) + '</span>' +
+            '<span class="room-theme-meta">' + (locked ? ('Lv.' + t.minLevel + ' 해금') : esc(t.desc)) + '</span>' +
+          '</span>' +
+        '</button>';
+      }).join('');
+    }
+
+    const propGrid = document.getElementById('roomPropGrid');
+    if (propGrid && Array.isArray(PebblCharacter.ROOM_PROPS)) {
+      const enabledProps = Array.isArray(roomCfg.props) ? roomCfg.props : [];
+      propGrid.innerHTML = PebblCharacter.ROOM_PROPS.map(function (p) {
+        const locked = growth.level < p.minLevel;
+        const active = !locked && enabledProps.indexOf(p.id) !== -1;
+        return '<button type="button" class="room-prop-chip' + (active ? ' active' : '') + (locked ? ' locked' : '') + '" data-room-prop="' + esc(p.id) + '" data-min-level="' + p.minLevel + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+          '<span>' + esc(p.name) + '</span>' +
+          (locked ? '<span class="room-prop-lock">Lv.' + p.minLevel + '</span>' : '') +
+        '</button>';
+      }).join('');
+    }
+
+    // 3. Studio Tab: Presets, Sliders, Custom Images & Evolution Slots
     const grid = document.getElementById('charPresetGrid');
     if (grid) {
       grid.innerHTML = PebblCharacter.PRESETS.map(function (p) {
@@ -1683,21 +1799,60 @@
       st.classList.toggle('uploaded', has);
     });
 
-    const previewEl = document.getElementById('charModalPreview');
-    if (previewEl) {
-      PebblCharacter.render(previewEl, 'steady', { size: 112, config: charModalDraft });
-    }
+    ['lv1', 'lv2', 'lv3', 'lv4'].forEach(function (k) {
+      const st = document.getElementById('uploadStage-' + k);
+      if (!st) return;
+      const has = !!(charModalDraft.stageImages && charModalDraft.stageImages[k]);
+      st.textContent = has ? '등록됨' : '선택';
+      st.classList.toggle('uploaded', has);
+    });
+
+    syncStudioSlidersFromDraft();
   }
 
-  function openCharacterModal() {
+  function closeCharacterRoom() {
+    const dlg = document.getElementById('characterRoomDialog');
+    if (dlg) {
+      if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+      else dlg.removeAttribute('open');
+    }
+    revokeStudioLocalGlb();
+    if (appData) renderCompanionStage(appData);
+  }
+
+  function openCharacterModal(initialTab) {
     if (!window.PebblCharacter) return;
     charModalDraft = JSON.parse(JSON.stringify(PebblCharacter.getConfig()));
+    revokeStudioLocalGlb();
+
     const nameInput = document.getElementById('charNameInput');
     const urlInput = document.getElementById('charModel3dUrl');
+    const noteInput = document.getElementById('roomNoteInput');
+    const glbName = document.getElementById('studioGlbFileName');
     if (nameInput) nameInput.value = charModalDraft.name || '';
     if (urlInput) urlInput.value = (charModalDraft.model3d && charModalDraft.model3d.url) || '';
-    refreshCharacterModalUi();
-    openModal('characterModal');
+    if (noteInput) noteInput.value = (charModalDraft.room && charModalDraft.room.note) || '';
+    if (glbName) glbName.textContent = 'Blender·Spline에서 뽑은 .glb를 즉시 올려 확인';
+
+    const clips = (charModalDraft.model3d && charModalDraft.model3d.clips) || {};
+    const cH = document.getElementById('clipHappy');
+    const cS = document.getElementById('clipSteady');
+    const cW = document.getElementById('clipWarn');
+    const cD = document.getElementById('clipDanger');
+    if (cH) cH.value = clips.happy || '';
+    if (cS) cS.value = clips.steady || '';
+    if (cW) cW.value = clips.warn || '';
+    if (cD) cD.value = clips.danger || '';
+
+    const dlg = document.getElementById('characterRoomDialog');
+    if (dlg) {
+      if (typeof dlg.showModal === 'function') {
+        if (!dlg.open) dlg.showModal();
+      } else {
+        dlg.setAttribute('open', '');
+      }
+    }
+    switchRoomTab(initialTab === 'studio' ? 'studio' : 'room');
   }
 
   function resizeUploadedImage(file, maxSize, cb) {
@@ -1740,9 +1895,86 @@
     }
 
     const openCharBtn = document.getElementById('openCharacterModalBtn');
-    if (openCharBtn) openCharBtn.addEventListener('click', openCharacterModal);
+    if (openCharBtn) openCharBtn.addEventListener('click', function () { openCharacterModal('room'); });
     const charViewport = document.getElementById('characterViewport');
-    if (charViewport) charViewport.addEventListener('click', openCharacterModal);
+    if (charViewport) charViewport.addEventListener('click', function () { openCharacterModal('room'); });
+
+    const closeRoomBtn = document.getElementById('closeRoomBtn');
+    if (closeRoomBtn) closeRoomBtn.addEventListener('click', closeCharacterRoom);
+    const roomDialog = document.getElementById('characterRoomDialog');
+    if (roomDialog) {
+      roomDialog.addEventListener('close', function () {
+        revokeStudioLocalGlb();
+        if (appData) renderCompanionStage(appData);
+      });
+    }
+
+    document.querySelectorAll('[data-room-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        switchRoomTab(btn.getAttribute('data-room-tab'));
+      });
+      btn.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const next = btn.getAttribute('data-room-tab') === 'room' ? 'studio' : 'room';
+          switchRoomTab(next);
+          const targetBtn = document.querySelector('[data-room-tab="' + next + '"]');
+          if (targetBtn) targetBtn.focus();
+        }
+      });
+    });
+
+    const roomThemeGrid = document.getElementById('roomThemeGrid');
+    if (roomThemeGrid) {
+      roomThemeGrid.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-room-theme-pick]');
+        if (!btn || !charModalDraft) return;
+        const minLv = Number(btn.getAttribute('data-min-level') || 1);
+        const growth = PebblCharacter.computeGrowth(appData);
+        if (growth.level < minLv) {
+          showToast('Lv.' + minLv + ' 달성 시 열리는 방 분위기예요.', true);
+          return;
+        }
+        charModalDraft.room = charModalDraft.room || { theme: 'studio', props: [], note: '' };
+        charModalDraft.room.theme = btn.getAttribute('data-room-theme-pick');
+        PebblCharacter.saveConfig(charModalDraft);
+        refreshCharacterRoomUi();
+      });
+    }
+
+    const roomPropGrid = document.getElementById('roomPropGrid');
+    if (roomPropGrid) {
+      roomPropGrid.addEventListener('click', function (e) {
+        const chip = e.target.closest('[data-room-prop]');
+        if (!chip || !charModalDraft) return;
+        const minLv = Number(chip.getAttribute('data-min-level') || 1);
+        const growth = PebblCharacter.computeGrowth(appData);
+        if (growth.level < minLv) {
+          showToast('Lv.' + minLv + ' 달성 시 열리는 소품이에요.', true);
+          return;
+        }
+        const pid = chip.getAttribute('data-room-prop');
+        charModalDraft.room = charModalDraft.room || { theme: 'studio', props: [], note: '' };
+        const props = Array.isArray(charModalDraft.room.props) ? charModalDraft.room.props.slice() : [];
+        const idx = props.indexOf(pid);
+        if (idx >= 0) props.splice(idx, 1);
+        else props.push(pid);
+        charModalDraft.room.props = props;
+        PebblCharacter.saveConfig(charModalDraft);
+        refreshCharacterRoomUi();
+      });
+    }
+
+    const roomNoteInput = document.getElementById('roomNoteInput');
+    if (roomNoteInput) {
+      roomNoteInput.addEventListener('input', function () {
+        if (!charModalDraft) return;
+        charModalDraft.room = charModalDraft.room || { theme: 'studio', props: [], note: '' };
+        charModalDraft.room.note = roomNoteInput.value.trim().slice(0, 28);
+        PebblCharacter.saveConfig(charModalDraft);
+        refreshCharacterRoomUi();
+      });
+    }
 
     const charPresetGrid = document.getElementById('charPresetGrid');
     if (charPresetGrid) {
@@ -1750,7 +1982,30 @@
         const card = e.target.closest('[data-char-preset]');
         if (!card || !charModalDraft) return;
         charModalDraft.preset = card.getAttribute('data-char-preset');
-        refreshCharacterModalUi();
+        refreshCharacterRoomUi();
+      });
+    }
+
+    const bindSlider = function (elId, key, transformFn) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.addEventListener('input', function () {
+        if (!charModalDraft) return;
+        charModalDraft.stage = charModalDraft.stage || { scale: 1, offsetY: 0, shadowOpacity: 1 };
+        charModalDraft.stage[key] = transformFn(Number(el.value));
+        refreshCharacterRoomUi();
+      });
+    };
+    bindSlider('studioScaleRange', 'scale', function (v) { return v / 100; });
+    bindSlider('studioOffsetYRange', 'offsetY', function (v) { return v; });
+    bindSlider('studioShadowRange', 'shadowOpacity', function (v) { return v / 100; });
+
+    const resetSlidersBtn = document.getElementById('resetStageSlidersBtn');
+    if (resetSlidersBtn) {
+      resetSlidersBtn.addEventListener('click', function () {
+        if (!charModalDraft) return;
+        charModalDraft.stage = { scale: 1, offsetY: 0, shadowOpacity: 1 };
+        refreshCharacterRoomUi();
       });
     }
 
@@ -1762,20 +2017,87 @@
         resizeUploadedImage(file, 320, function (dataUrl) {
           charModalDraft.customImages[slot] = dataUrl;
           charModalDraft.preset = 'custom';
-          refreshCharacterModalUi();
-          showToast('이미지를 미리보기에 반영했습니다.');
+          refreshCharacterRoomUi();
+          showToast('이미지를 작업실 스테이지에 반영했습니다.');
         });
         input.value = '';
       });
     });
+
+    document.querySelectorAll('[data-stage-upload]').forEach(function (input) {
+      input.addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file || !charModalDraft) return;
+        const slot = input.getAttribute('data-stage-upload');
+        resizeUploadedImage(file, 320, function (dataUrl) {
+          charModalDraft.stageImages = charModalDraft.stageImages || { lv1: '', lv2: '', lv3: '', lv4: '' };
+          charModalDraft.stageImages[slot] = dataUrl;
+          charModalDraft.preset = 'custom';
+          refreshCharacterRoomUi();
+          showToast(slot.toUpperCase() + ' 진화 슬롯에 등록했습니다.');
+        });
+        input.value = '';
+      });
+    });
+
+    const glbFileInput = document.getElementById('studioGlbFileInput');
+    if (glbFileInput) {
+      glbFileInput.addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file || !charModalDraft) return;
+        revokeStudioLocalGlb();
+        studioLocalGlbUrl = URL.createObjectURL(file);
+        charModalDraft.preset = 'custom';
+        const glbName = document.getElementById('studioGlbFileName');
+        if (glbName) glbName.textContent = '테스트 중: ' + file.name + ' (드래그해 360° 회전)';
+        refreshCharacterRoomUi();
+        showToast('로컬 3D 모델을 스테이지에 올렸습니다.');
+        glbFileInput.value = '';
+      });
+    }
 
     const clearCustomBtn = document.getElementById('clearCustomImagesBtn');
     if (clearCustomBtn) {
       clearCustomBtn.addEventListener('click', function () {
         if (!charModalDraft) return;
         charModalDraft.customImages = { default: '', happy: '', steady: '', warn: '', danger: '' };
-        refreshCharacterModalUi();
+        charModalDraft.stageImages = { lv1: '', lv2: '', lv3: '', lv4: '' };
+        revokeStudioLocalGlb();
+        refreshCharacterRoomUi();
         showToast('등록된 이미지를 초기화했습니다.');
+      });
+    }
+
+    const resetAllBtn = document.getElementById('resetCharacterAllBtn');
+    if (resetAllBtn) {
+      let resetArmed = false;
+      let resetArmTimer = null;
+      resetAllBtn.addEventListener('click', function () {
+        if (!resetArmed) {
+          resetArmed = true;
+          resetAllBtn.textContent = '한번 더 클릭';
+          showToast('한 번 더 누르면 캐릭터와 방 설정이 초기화됩니다.');
+          clearTimeout(resetArmTimer);
+          resetArmTimer = setTimeout(function () {
+            resetArmed = false;
+            resetAllBtn.textContent = '초기화';
+          }, 3000);
+          return;
+        }
+        clearTimeout(resetArmTimer);
+        resetArmed = false;
+        resetAllBtn.textContent = '초기화';
+        revokeStudioLocalGlb();
+        charModalDraft = JSON.parse(JSON.stringify(PebblCharacter.resetConfig()));
+        const nameInput = document.getElementById('charNameInput');
+        const urlInput = document.getElementById('charModel3dUrl');
+        const noteInput = document.getElementById('roomNoteInput');
+        if (nameInput) nameInput.value = '';
+        if (urlInput) urlInput.value = '';
+        if (noteInput) noteInput.value = '';
+        refreshCharacterRoomUi();
+        if (appData) renderCompanionStage(appData);
+        showToast('기본 캐릭터 설정으로 되돌렸습니다.');
       });
     }
 
@@ -1789,10 +2111,16 @@
         charModalDraft.name = nameInput ? nameInput.value.trim() : '';
         charModalDraft.model3d = charModalDraft.model3d || { url: '', clips: {} };
         charModalDraft.model3d.url = urlInput ? urlInput.value.trim() : '';
+        charModalDraft.model3d.clips = {
+          happy: (document.getElementById('clipHappy') && document.getElementById('clipHappy').value.trim()) || 'cheer',
+          steady: (document.getElementById('clipSteady') && document.getElementById('clipSteady').value.trim()) || 'idle',
+          warn: (document.getElementById('clipWarn') && document.getElementById('clipWarn').value.trim()) || 'alert',
+          danger: (document.getElementById('clipDanger') && document.getElementById('clipDanger').value.trim()) || 'focus'
+        };
         PebblCharacter.saveConfig(charModalDraft);
+        refreshCharacterRoomUi();
         if (appData) renderCompanionStage(appData);
-        closeModal('characterModal');
-        showToast('캐릭터 설정을 저장했습니다.');
+        showToast('작업실 설정을 저장했습니다.');
       });
     }
 
