@@ -80,6 +80,7 @@ service cloud.firestore {
           'paydayDay',
           'cmaGoal',
           'cmaPlannedAdd',
+          'trackDebt',
           'revolvingAlertThreshold',
           'revolvingPlannedPay',
           'cardTarget',
@@ -96,6 +97,7 @@ service cloud.firestore {
         && (!('paydayDay' in s) || (s.paydayDay is int && s.paydayDay >= 1 && s.paydayDay <= 31))
         && (!('cmaGoal' in s) || (s.cmaGoal is number && s.cmaGoal >= 0 && s.cmaGoal <= 10000000000))
         && (!('cmaPlannedAdd' in s) || (s.cmaPlannedAdd is number && s.cmaPlannedAdd >= 0 && s.cmaPlannedAdd <= 1000000000))
+        && (!('trackDebt' in s) || s.trackDebt is bool)
         && (!('revolvingAlertThreshold' in s) || (s.revolvingAlertThreshold is number && s.revolvingAlertThreshold >= 0 && s.revolvingAlertThreshold <= 10000000000))
         && (!('revolvingPlannedPay' in s) || (s.revolvingPlannedPay is number && s.revolvingPlannedPay >= 0 && s.revolvingPlannedPay <= 1000000000))
         && (!('cardTarget' in s) || (s.cardTarget is number && s.cardTarget >= 0 && s.cardTarget <= 1000000000))

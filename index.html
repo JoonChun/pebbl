@@ -917,28 +917,40 @@
             </label>
           </div>
 
-          <div class="s-group-label">부채 · 할부 상환 (선택)</div>
+          <div class="s-group-label">부채 · 할부 관리</div>
           <div class="s-group">
-            <label class="s-row" for="setRevThresh">
+            <label class="s-row s-switch-row" for="setTrackDebt">
               <div class="s-row-label">
-                <span class="s-row-title">경고 기준액</span>
-                <span class="s-row-sub">초과 시 홈 캐릭터가 주의를 알림</span>
+                <span class="s-row-title">부채 · 리볼빙 관리 사용</span>
+                <span class="s-row-sub">할부·대출·리볼빙을 따로 추적할 때만 켜세요</span>
               </div>
-              <div class="s-inline-field">
-                <input type="text" inputmode="numeric" id="setRevThresh" class="s-inline-input num" data-comma="1" placeholder="2,000,000">
-                <span class="s-unit">원</span>
-              </div>
+              <span class="s-switch">
+                <input type="checkbox" id="setTrackDebt">
+                <span class="s-switch-slider"></span>
+              </span>
             </label>
-            <label class="s-row" for="setRevPay">
-              <div class="s-row-label">
-                <span class="s-row-title">월급날 상환 예정</span>
-                <span class="s-row-sub">완납 예상 개월 수 계산 기준</span>
-              </div>
-              <div class="s-inline-field">
-                <input type="text" inputmode="numeric" id="setRevPay" class="s-inline-input num" data-comma="1" placeholder="1,200,000">
-                <span class="s-unit">원</span>
-              </div>
-            </label>
+            <div id="debtGoalFields" style="display:none;">
+              <label class="s-row" for="setRevThresh" style="border-top:1px solid var(--border);">
+                <div class="s-row-label">
+                  <span class="s-row-title">경고 기준액</span>
+                  <span class="s-row-sub">초과 시 홈 캐릭터가 주의를 알림</span>
+                </div>
+                <div class="s-inline-field">
+                  <input type="text" inputmode="numeric" id="setRevThresh" class="s-inline-input num" data-comma="1" placeholder="2,000,000">
+                  <span class="s-unit">원</span>
+                </div>
+              </label>
+              <label class="s-row" for="setRevPay">
+                <div class="s-row-label">
+                  <span class="s-row-title">월급날 상환 예정</span>
+                  <span class="s-row-sub">완납 예상 개월 수 계산 기준</span>
+                </div>
+                <div class="s-inline-field">
+                  <input type="text" inputmode="numeric" id="setRevPay" class="s-inline-input num" data-comma="1" placeholder="0">
+                  <span class="s-unit">원</span>
+                </div>
+              </label>
+            </div>
           </div>
 
           <button type="submit" class="btn-primary">변경 내용 저장</button>
@@ -1169,7 +1181,6 @@
             <button type="button" class="onb-chip active" data-onb-acc="cma">CMA 비상금</button>
             <button type="button" class="onb-chip active" data-onb-acc="fixed">고정비 예비 통장</button>
             <button type="button" class="onb-chip" data-onb-acc="saving">주택청약·적금</button>
-            <button type="button" class="onb-chip" data-onb-acc="debt">부채·할부 관리</button>
           </div>
           <label class="s-row" for="onbCardName" style="border-top:1px solid var(--border);">
             <div class="s-row-label">

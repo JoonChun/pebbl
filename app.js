@@ -365,14 +365,21 @@
 
   /* ---------------- Tab 1: Home ---------------- */
 
+  function isDebtTrackingActive(data) {
+    if (!data) return false;
+    const rev = (data.totals && Number(data.totals.revolvingBalance || 0)) || 0;
+    if (rev > 0) return true;
+    return !!(data.settings && data.settings.trackDebt);
+  }
+
   function renderCompanionStage(data) {
     const rev = data.totals.revolvingBalance;
     const revThresh = data.totals.revolvingAlertThreshold || 2000000;
     const revPlan = data.totals.revolvingPlannedPay || 0;
+    const trackDebt = isDebtTrackingActive(data);
     const debtAccounts = (data.accounts || []).filter(function (a) {
       return a.isDebt || a.accountType === 'debt' || Number(a.amount || 0) < 0;
     });
-    const hasDebtAccount = debtAccounts.length > 0;
     const debtLabel = debtAccounts.length === 1 ? debtAccounts[0].name : '부채 잔액';
     const wk = data.weeklyDebitSpent;
     const wkLimit = data.weeklyDebitLimit || 150000;
@@ -404,10 +411,10 @@
       dot.classList.add('warn');
       tag.classList.add('warn');
       head.textContent = '이번 주 생활비가 ' + fmtWon(wk - wkLimit) + ' 넘었어요';
-      sub.textContent = rev > 0
+      sub.textContent = (trackDebt && rev > 0)
         ? '일요일까지 소비를 멈추면 ' + cd.shortLabel + ' 상환 계획을 지킬 수 있어요'
         : '일요일까지 소비 속도만 늦추면 회복할 수 있어요';
-    } else if (rev > revThresh) {
+    } else if (trackDebt && rev > revThresh) {
       stateKey = 'danger';
       stateLabel = '집중 상환 중';
       dot.classList.add('danger');
@@ -416,12 +423,12 @@
       sub.textContent = revPlan > 0
         ? cd.shortLabel + ' ' + fmtCompactWon(revPlan) + ' 상환 예정 · 주간 잔여 ' + fmtWon(wkRemain)
         : '신규 할부·신용결제를 줄이고 원금부터 낮춰봐요';
-    } else if (rev > 0) {
+    } else if (trackDebt && rev > 0) {
       stateKey = 'steady';
       stateLabel = '안정 순항 중';
       head.textContent = '이번 주 생활비 ' + fmtWon(wkRemain) + ' 남았어요';
       sub.textContent = debtLabel + ' ' + fmtWon(rev) + ' · 꾸준히 줄어들고 있어요';
-    } else if (hasDebtAccount || revPlan > 0) {
+    } else if (trackDebt && rev === 0 && revPlan > 0) {
       stateKey = 'happy';
       stateLabel = '부채 완납';
       dot.classList.add('happy');
@@ -533,6 +540,7 @@
     document.getElementById('homeMonthSave').textContent = fmtWon(ms.saving || 0);
     document.getElementById('homeMonthIncomeSub').textContent = '소득 ' + fmtWon(ms.income);
 
+    const trackDebt = isDebtTrackingActive(data);
     const debtAccounts = (data.accounts || []).filter(function (a) {
       return a.isDebt || a.accountType === 'debt' || Number(a.amount || 0) < 0;
     });
@@ -541,7 +549,7 @@
     const debtRow = document.getElementById('homeDebtRow');
     const debtTitleEl = document.getElementById('homeDebtTitle');
     if (debtRow) {
-      debtRow.style.display = (rev > 0 || debtAccounts.length > 0) ? 'flex' : 'none';
+      debtRow.style.display = trackDebt ? 'flex' : 'none';
     }
     if (debtTitleEl) {
       debtTitleEl.textContent = debtAccounts.length === 1 ? debtAccounts[0].name : '부채 잔액';
@@ -553,9 +561,9 @@
 
     const revDelta = document.getElementById('revolvingMonthsBadge');
     if (rev === 0) {
-      revDelta.textContent = '완납';
+      revDelta.textContent = '부채 없음';
       revDelta.className = 'bank-row-delta pos';
-      document.getElementById('homeRevolvingMeta').textContent = '부채 상환 완료';
+      document.getElementById('homeRevolvingMeta').textContent = '남은 상환 잔액 없음';
     } else if (revPlan > 0) {
       revDelta.textContent = '완납까지 약 ' + Math.ceil(rev / revPlan) + '개월';
       revDelta.className = 'bank-row-delta muted num';
@@ -1428,11 +1436,9 @@
     if (elBudget) elBudget.textContent = '주 ' + formatShortMan(w) + ' · ' + pd + '일';
     const elGoals = document.getElementById('sMenuValGoals');
     if (elGoals) {
-      const hasDebt = appData && (
-        (appData.totals && appData.totals.revolvingBalance > 0) ||
-        (appData.accounts || []).some(function (a) { return a.isDebt || a.accountType === 'debt' || Number(a.amount || 0) < 0; })
-      );
-      elGoals.textContent = hasDebt ? ('CMA ' + formatShortMan(cma) + ' · ' + formatShortMan(rev)) : ('비상금 ' + formatShortMan(cma));
+      const trackDebtEl = document.getElementById('setTrackDebt');
+      const trackOn = trackDebtEl ? !!trackDebtEl.checked : isDebtTrackingActive(appData);
+      elGoals.textContent = trackOn ? ('비상금 ' + formatShortMan(cma) + ' · 부채 ON') : ('비상금 ' + formatShortMan(cma));
     }
     const elCards = document.getElementById('sMenuValCards');
     if (elCards) {
@@ -1467,6 +1473,12 @@
     if (sheet) sheet.scrollTop = 0;
   }
 
+  function syncDebtGoalFieldsUI() {
+    const cb = document.getElementById('setTrackDebt');
+    const wrap = document.getElementById('debtGoalFields');
+    if (cb && wrap) wrap.style.display = cb.checked ? 'block' : 'none';
+  }
+
   function openSettingsModal() {
     if (!appData || !appData.settings) return;
     const s = appData.settings;
@@ -1474,6 +1486,9 @@
     document.getElementById('setPaydayDay').value = s.paydayDay;
     document.getElementById('setCmaGoal').value = Math.round(Number(s.cmaGoal || 3000000)).toLocaleString('ko-KR');
     document.getElementById('setCmaAdd').value = Math.round(Number(s.cmaPlannedAdd || 0)).toLocaleString('ko-KR');
+    const trackCb = document.getElementById('setTrackDebt');
+    if (trackCb) trackCb.checked = isDebtTrackingActive(appData);
+    syncDebtGoalFieldsUI();
     document.getElementById('setRevThresh').value = Math.round(Number(s.revolvingAlertThreshold || 2000000)).toLocaleString('ko-KR');
     document.getElementById('setRevPay').value = Math.round(Number(s.revolvingPlannedPay || 0)).toLocaleString('ko-KR');
     document.getElementById('setCardTarget').value = Math.round(Number(s.cardTarget || 300000)).toLocaleString('ko-KR');
@@ -2186,6 +2201,10 @@
         if (e.target.id === 'setWeeklyLimit') syncWeeklyQuickChips();
       }
     });
+    const setTrackDebtEl = document.getElementById('setTrackDebt');
+    if (setTrackDebtEl) {
+      setTrackDebtEl.addEventListener('change', syncDebtGoalFieldsUI);
+    }
     const addCustomCardBtn = document.getElementById('addCustomCardBtn');
     if (addCustomCardBtn) {
       addCustomCardBtn.addEventListener('click', function () {
@@ -2244,11 +2263,13 @@
 
       const pd = Math.min(31, Math.max(1, Number(document.getElementById('setPaydayDay').value || 24)));
       const defaultCardTarget = parseDigits(document.getElementById('setCardTarget').value) || 300000;
+      const trackDebtChecked = !!(document.getElementById('setTrackDebt') && document.getElementById('setTrackDebt').checked);
       const payload = Object.assign({}, appData.settings, {
         weeklyDebitLimit: parseDigits(document.getElementById('setWeeklyLimit').value) || 150000,
         paydayDay: pd,
         cmaGoal: parseDigits(document.getElementById('setCmaGoal').value) || 3000000,
         cmaPlannedAdd: parseDigits(document.getElementById('setCmaAdd').value),
+        trackDebt: trackDebtChecked,
         revolvingAlertThreshold: parseDigits(document.getElementById('setRevThresh').value) || 2000000,
         revolvingPlannedPay: parseDigits(document.getElementById('setRevPay').value),
         cardTarget: defaultCardTarget,

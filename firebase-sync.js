@@ -75,6 +75,7 @@ function defaultSettings() {
     paydayDay: 25,
     cmaGoal: 3000000,
     cmaPlannedAdd: 300000,
+    trackDebt: false,
     revolvingAlertThreshold: 2000000,
     revolvingPlannedPay: 0,
     cardTarget: 300000,
