@@ -427,34 +427,27 @@
         <p class="foot-note" id="isaNoteText"></p>
       </section>
 
-      <!-- TAB 4: 자산 / 월급날 -->
-      <section class="tab-panel" id="tab-assets" aria-label="월급날 분배 및 계좌 관리">
+      <!-- TAB 4: 자산 / 계좌 -->
+      <section class="tab-panel" id="tab-assets" aria-label="자산 및 계좌 관리">
         <div class="canvas-page-head">
           <div>
-            <h2 class="canvas-page-title" id="paydayTitle">월급날 분배 계획</h2>
-            <p class="canvas-page-sub" id="paydayChecklistMeta">이체 완료 항목을 체크해 두세요</p>
+            <h2 class="canvas-page-title">자산 · 계좌</h2>
+            <p class="canvas-page-sub num" id="assetsSummaryMeta">총 순자산 -</p>
           </div>
-          <span class="payday-text num" id="paydayTabDday">-</span>
+          <button type="button" class="inline-action-link" id="openAddAccountBtn">+ 계좌 추가</button>
         </div>
 
-        <div class="home-section bankbook-list">
-          <div id="paydayList"></div>
+        <div class="home-section">
+          <div id="accountEditList"></div>
+          <p class="foot-note" id="assetsDebtNote" style="text-align:left;margin-top:10px;display:none;">부채 계좌는 양수로 입력해도 자동으로 음수(-)로 반영됩니다.</p>
         </div>
 
         <div class="home-section">
           <div class="section-head" style="margin-bottom:6px;">
-            <h2 class="section-title" id="normalTitle">평시 저축 모드 참고</h2>
+            <h2 class="section-title" id="normalTitle">목표 저축 플랜</h2>
+            <button type="button" class="inline-action-link" id="openGoalsFromAssetsBtn">목표 수정</button>
           </div>
           <div id="normalSavingsList"></div>
-        </div>
-
-        <div class="home-section">
-          <div class="section-head" style="margin-bottom:4px;">
-            <h2 class="section-title">계좌 · 부채 잔액</h2>
-            <button type="button" class="inline-action-link" id="openAddAccountBtn">+ 계좌 추가</button>
-          </div>
-          <div id="accountEditList"></div>
-          <p class="foot-note" style="text-align:left;margin-top:10px;">부채 계좌는 양수로 입력해도 자동으로 음수(-)로 반영됩니다.</p>
         </div>
       </section>
     </main>

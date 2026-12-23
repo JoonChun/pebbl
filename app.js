@@ -1012,33 +1012,26 @@
   }
 
   function renderAssetsTab(data) {
-    const monthKey = data.expenses.monthSummary.month;
-    const checks = getPaydayChecks(monthKey);
-    const cd = data.paydayCountdown || { shortLabel: '-', daysLeft: 0 };
     const editable = isEditableCustomMode();
     const addAccBtn = document.getElementById('openAddAccountBtn');
     if (addAccBtn) addAccBtn.style.display = editable ? 'inline-block' : 'none';
 
-    document.getElementById('paydayTitle').textContent = data.payday.title;
-    document.getElementById('paydayTabDday').textContent = cd.daysLeft === 0
-      ? '오늘 월급날'
-      : ('월급 ' + cd.shortLabel + (cd.isAdjusted ? '(앞당김)' : '') + ' · D-' + cd.daysLeft);
+    const totals = data.totals || {};
+    const accCount = (data.accounts || []).length + ((data.isa && data.isa.summary) ? 1 : 0);
+    const summaryMetaEl = document.getElementById('assetsSummaryMeta');
+    if (summaryMetaEl) {
+      summaryMetaEl.textContent = '총 순자산 ' + fmtWon(totals.netWorth || 0) + ' · 계좌 ' + accCount + '개';
+    }
 
-    let checkable = 0, checked = 0;
-    document.getElementById('paydayList').innerHTML = (data.payday.items || []).map(function (it, idx) {
-      const isSum = it.label.indexOf('실수령액') !== -1 || it.label.indexOf('합계') !== -1 || it.label.indexOf('잔액') !== -1;
-      const isCk = !isSum && !!checks[idx];
-      if (!isSum) { checkable++; if (isCk) checked++; }
-      return '<div class="pay-row ' + (isCk ? 'checked' : '') + '">' + (isSum ? '<div style="flex:1;min-width:0;"><div class="pay-label accent">' + esc(it.label) + '</div>' + (it.note ? '<div class="pay-note">' + esc(it.note) + '</div>' : '') + '</div>' : '<label class="pay-check-wrap"><input type="checkbox" data-pay-idx="' + idx + '" ' + (isCk ? 'checked' : '') + '><div><div class="pay-label">' + esc(it.label) + '</div>' + (it.note ? '<div class="pay-note">' + esc(it.note) + '</div>' : '') + '</div></label>') + '<div class="pay-amt num">' + fmtWon(it.amount) + '<span class="pay-ratio">' + (it.ratio * 100).toFixed(1) + '%</span></div></div>';
-    }).join('');
-
-    document.getElementById('paydayChecklistMeta').textContent = checkable ? monthKey.replace('-', '.') + ' 이체 완료 ' + checked + ' / ' + checkable + '건' : '분배 계획';
-
-    document.getElementById('normalTitle').textContent = data.payday.normalTitle;
-    document.getElementById('normalSavingsList').innerHTML = (data.payday.normalSavings || []).map(function (it) {
-      const cls = it.label.indexOf('차이') !== -1 ? (it.amount >= 0 ? 'pos' : 'neg') : '';
-      return '<div class="pay-row"><div class="pay-label" style="font-weight:600;">' + esc(it.label) + '</div><div class="pay-amt num ' + cls + '">' + fmtWon(it.amount) + (it.note ? '<span class="pay-ratio">' + esc(it.note) + '</span>' : '') + '</div></div>';
-    }).join('');
+    const normalTitleEl = document.getElementById('normalTitle');
+    if (normalTitleEl && data.payday) normalTitleEl.textContent = data.payday.normalTitle || '목표 저축 플랜';
+    const normalListEl = document.getElementById('normalSavingsList');
+    if (normalListEl && data.payday) {
+      normalListEl.innerHTML = (data.payday.normalSavings || []).map(function (it) {
+        const cls = it.label.indexOf('차이') !== -1 ? (it.amount >= 0 ? 'pos' : 'neg') : '';
+        return '<div class="pay-row"><div class="pay-label" style="font-weight:600;">' + esc(it.label) + '</div><div class="pay-amt num ' + cls + '">' + fmtWon(it.amount) + (it.note ? '<span class="pay-ratio">' + esc(it.note) + '</span>' : '') + '</div></div>';
+      }).join('');
+    }
 
     const isaRowHtml = (data.isa && data.isa.summary) ? (function () {
       const s = data.isa.summary;
@@ -1053,6 +1046,13 @@
     }).join('');
 
     document.getElementById('accountEditList').innerHTML = isaRowHtml + (accRowsHtml || '<div class="empty-state">등록된 계좌가 없습니다. 상단 [+ 계좌 추가]로 계좌를 만들어 보세요.</div>');
+
+    const debtNoteEl = document.getElementById('assetsDebtNote');
+    if (debtNoteEl) {
+      const showDebt = (data.settings && data.settings.trackDebt === true) ||
+        (data.accounts || []).some(function (a) { return a.isDebt || Number(a.amount || 0) < 0; });
+      debtNoteEl.style.display = showDebt ? 'block' : 'none';
+    }
   }
 
   /* ---------------- Quick Entry & NL Parser ---------------- */
@@ -2358,15 +2358,13 @@
       });
     }
 
-    document.getElementById('paydayList').addEventListener('change', function (e) {
-      const cb = e.target.closest('[data-pay-idx]');
-      if (!cb || !appData) return;
-      const mk = appData.expenses.monthSummary.month;
-      const checks = getPaydayChecks(mk);
-      checks[cb.getAttribute('data-pay-idx')] = cb.checked;
-      try { localStorage.setItem(PAYDAY_CHECK_PREFIX + mk, JSON.stringify(checks)); } catch (err) {}
-      renderAssetsTab(appData);
-    });
+    const openGoalsFromAssetsBtn = document.getElementById('openGoalsFromAssetsBtn');
+    if (openGoalsFromAssetsBtn) {
+      openGoalsFromAssetsBtn.addEventListener('click', function () {
+        openSettingsModal();
+        showSettingsPage('goals');
+      });
+    }
 
     const openAddAccountBtn = document.getElementById('openAddAccountBtn');
     if (openAddAccountBtn) {

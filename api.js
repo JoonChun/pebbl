@@ -529,7 +529,7 @@
         normalTitle: '목표 저축 플랜',
         normalSavings: [
           { label: 'CMA 비상금 목표', amount: Number(s.cmaGoal || 3000000), note: '현재 ' + Math.round(cmaBalance / 10000) + '만 원 달성' },
-          { label: '월급날 비상금 적립 예정', amount: Number(s.cmaPlannedAdd || 0), note: '매월 ' + Number(s.paydayDay || 25) + '일' }
+          { label: '월 비상금 적립 목표', amount: Number(s.cmaPlannedAdd || 0), note: '매월 ' + Number(s.paydayDay || 25) + '일' }
         ]
       }
     };
