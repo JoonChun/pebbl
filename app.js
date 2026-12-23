@@ -483,7 +483,7 @@
 
     const pnl = data.isa.summary.totalProfitLoss;
     document.getElementById('homeIsaPnlInline').innerHTML =
-      '<span>ISA 손익 <strong class="' + (pnl >= 0 ? 'pos' : 'neg') + '">' + fmtSignedWon(pnl) + ' (' + fmtPct(data.isa.summary.totalReturnRate) + ')</strong></span>';
+      '<span>종목 손익 <strong class="' + (pnl >= 0 ? 'pos' : 'neg') + '">' + fmtSignedWon(pnl) + ' (' + fmtPct(data.isa.summary.totalReturnRate) + ')</strong></span>';
 
     const posOther = (data.accounts || []).reduce(function (a, x) { return a + (x.amount > 0 ? x.amount : 0); }, 0);
     const absDebt = (data.accounts || []).reduce(function (a, x) { return a + (x.amount < 0 ? Math.abs(x.amount) : 0); }, 0);
@@ -494,7 +494,7 @@
     document.getElementById('segCash').style.width = ((posOther / sumAbs) * 100).toFixed(1) + '%';
     document.getElementById('segDebt').style.width = ((absDebt / sumAbs) * 100).toFixed(1) + '%';
     document.getElementById('assetLegend').innerHTML =
-      '<span><i class="legend-dot seg-isa"></i>ISA ' + Math.round((isaAmt / sumAbs) * 100) + '%</span>' +
+      '<span><i class="legend-dot seg-isa"></i>보유종목 ' + Math.round((isaAmt / sumAbs) * 100) + '%</span>' +
       '<span><i class="legend-dot seg-cash"></i>현금·CMA ' + Math.round((posOther / sumAbs) * 100) + '%</span>' +
       (absDebt > 0 ? '<span><i class="legend-dot seg-debt"></i>부채 ' + Math.round((absDebt / sumAbs) * 100) + '%</span>' : '');
 
@@ -1040,7 +1040,7 @@
       const s = data.isa.summary;
       const cnt = (data.isa.etfs || []).length;
       const pCls = (s.totalProfitLoss || 0) >= 0 ? 'pos' : 'neg';
-      return '<div class="acc-row" data-open-isa="1"><div style="flex:1;min-width:0;"><div class="tx-title">ISA 투자 계좌</div><div class="pay-note num">보유 ' + cnt + '종 · <span class="' + pCls + '">' + fmtPct(s.totalReturnRate) + '</span> · 탭하여 포트폴리오</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num">' + fmtWon(s.totalEval) + '</div><span class="acc-chevron" aria-hidden="true">›</span></div></div>';
+      return '<div class="acc-row" data-open-isa="1"><div style="flex:1;min-width:0;"><div class="tx-title">보유 종목 계좌</div><div class="pay-note num">보유 ' + cnt + '종 · <span class="' + pCls + '">' + fmtPct(s.totalReturnRate) + '</span> · 탭하여 상세 보기</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num">' + fmtWon(s.totalEval) + '</div><span class="acc-chevron" aria-hidden="true">›</span></div></div>';
     })() : '';
 
     const accRowsHtml = (data.accounts || []).map(function (acc) {
@@ -1575,7 +1575,8 @@
     const elChar = document.getElementById('sMenuValChar');
     if (elChar && window.PebblCharacter) {
       const cfg = PebblCharacter.getConfig();
-      const preset = PebblCharacter.PRESETS.find(function (p) { return p.id === cfg.preset; });
+      const presetList = typeof PebblCharacter.getPresets === 'function' ? PebblCharacter.getPresets() : PebblCharacter.PRESETS;
+      const preset = presetList.find(function (p) { return p.id === cfg.preset; });
       elChar.textContent = preset ? preset.name : '피블 3D';
     }
     refreshCloudAccountUI();
@@ -1665,12 +1666,46 @@
 
   let activeRoomTab = 'room';
   let studioLocalGlbUrl = '';
+  let previewEvolutionLevel = null;
 
   function revokeStudioLocalGlb() {
     if (studioLocalGlbUrl) {
       try { URL.revokeObjectURL(studioLocalGlbUrl); } catch (e) {}
       studioLocalGlbUrl = '';
     }
+  }
+
+  function renderEvoGridInto(containerId, growth) {
+    const gridEl = document.getElementById(containerId);
+    if (!gridEl || !window.PebblCharacter || !charModalDraft) return;
+    const activeLv = previewEvolutionLevel || growth.level;
+    gridEl.innerHTML = PebblCharacter.LEVEL_META.map(function (lm) {
+      const isCurrent = lm.level === growth.level;
+      const isPreviewing = previewEvolutionLevel === lm.level;
+      const isSelected = activeLv === lm.level;
+      const badgeHtml = isPreviewing
+        ? '<span class="evo-badge preview">미리보기</span>'
+        : (isCurrent ? '<span class="evo-badge">현재</span>' : '');
+      return '<button type="button" class="evo-card' + (isSelected ? ' active' : '') + '" data-evo-lv="' + lm.level + '">' +
+        '<div class="evo-card-top">' +
+          '<span class="evo-lv num">Lv.' + lm.level + '</span>' +
+          badgeHtml +
+        '</div>' +
+        '<div class="evo-stage" data-evo-stage="' + lm.level + '"></div>' +
+        '<span class="evo-title">' + esc(lm.title) + '</span>' +
+      '</button>';
+    }).join('');
+
+    gridEl.querySelectorAll('[data-evo-stage]').forEach(function (stageBox) {
+      const lv = Number(stageBox.getAttribute('data-evo-stage') || 1);
+      PebblCharacter.render(stageBox, 'steady', {
+        size: 68,
+        config: charModalDraft,
+        level: lv,
+        applyStage: false,
+        forceEvolutionSlot: true
+      });
+    });
   }
 
   function switchRoomTab(tabKey) {
@@ -1715,24 +1750,29 @@
     const growth = PebblCharacter.computeGrowth(appData);
     const roomCfg = charModalDraft.room || { theme: 'studio', props: ['rug', 'lamp', 'plant'], note: '' };
     const stateMeta = (PebblCharacter.STATE_META && PebblCharacter.STATE_META[currentFinancialState]) || { label: '예산 보통' };
+    const shownLevel = previewEvolutionLevel || growth.level;
+    const shownMeta = (PebblCharacter.LEVEL_META && PebblCharacter.LEVEL_META[shownLevel - 1]) || { title: growth.title };
 
-    // 1. Live Diorama Stage (Room uses real current state; Studio uses neutral 'steady' so built-in reactions stay unspoiled)
+    // 1. Live Diorama Stage
     const stageEl = document.getElementById('roomStage');
     if (stageEl) {
       const stageState = activeRoomTab === 'studio' ? 'steady' : currentFinancialState;
       PebblCharacter.renderRoomStage(stageEl, stageState, growth, {
         size: 136,
         config: charModalDraft,
+        previewLevel: shownLevel,
         previewModelUrl: studioLocalGlbUrl
       });
     }
 
     const hudLv = document.getElementById('roomHudLevel');
     const hudSt = document.getElementById('roomHudState');
-    if (hudLv) hudLv.textContent = 'Lv.' + growth.level + ' · ' + growth.title;
+    if (hudLv) {
+      hudLv.textContent = 'Lv.' + shownLevel + ' · ' + shownMeta.title + (previewEvolutionLevel && previewEvolutionLevel !== growth.level ? ' (미리보기)' : '');
+    }
     if (hudSt) hudSt.textContent = (charModalDraft.name ? (charModalDraft.name + ' · ') : '') + stateMeta.label;
 
-    // 2. Room Tab: Growth Card, Theme Picker, Prop Picker
+    // 2. Room Tab: Growth Card, Evolution Grid, Theme Picker, Prop Picker
     const gTitle = document.getElementById('roomGrowthTitle');
     const gPct = document.getElementById('roomGrowthPct');
     const gFill = document.getElementById('roomGrowthFill');
@@ -1748,6 +1788,9 @@
     if (stRec) stRec.textContent = growth.totalRecords + '건';
     if (stWk) stWk.textContent = growth.budgetWeeks + '주';
     if (stGoal) stGoal.textContent = growth.goalPct + '%';
+
+    renderEvoGridInto('roomEvoGrid', growth);
+    renderEvoGridInto('studioEvoGrid', growth);
 
     const themeGrid = document.getElementById('roomThemeGrid');
     if (themeGrid && Array.isArray(PebblCharacter.ROOM_THEMES)) {
@@ -1777,13 +1820,15 @@
       }).join('');
     }
 
-    // 3. Studio Tab: Presets, Sliders, Custom Images & Evolution Slots
+    // 3. Studio Tab: Presets (includes owner-only PebBot 3D only for owner), Sliders, Custom Images & Evolution Slots
     const grid = document.getElementById('charPresetGrid');
     if (grid) {
-      grid.innerHTML = PebblCharacter.PRESETS.map(function (p) {
+      const presetList = typeof PebblCharacter.getPresets === 'function' ? PebblCharacter.getPresets() : PebblCharacter.PRESETS;
+      grid.innerHTML = presetList.map(function (p) {
         const active = charModalDraft.preset === p.id ? ' active' : '';
+        const badge = p.ownerOnly ? '<span class="owner-badge">전용</span>' : '';
         return '<button type="button" class="char-preset-card' + active + '" data-char-preset="' + esc(p.id) + '">' +
-          '<span class="char-preset-name">' + esc(p.name) + '</span>' +
+          '<span class="char-preset-name">' + esc(p.name) + badge + '</span>' +
           '<span class="char-preset-desc">' + esc(p.desc) + '</span>' +
         '</button>';
       }).join('');
@@ -1811,6 +1856,7 @@
   }
 
   function closeCharacterRoom() {
+    previewEvolutionLevel = null;
     const dlg = document.getElementById('characterRoomDialog');
     if (dlg) {
       if (typeof dlg.close === 'function' && dlg.open) dlg.close();
@@ -1822,6 +1868,7 @@
 
   function openCharacterModal(initialTab) {
     if (!window.PebblCharacter) return;
+    previewEvolutionLevel = null;
     charModalDraft = JSON.parse(JSON.stringify(PebblCharacter.getConfig()));
     revokeStudioLocalGlb();
 
@@ -1975,6 +2022,19 @@
         refreshCharacterRoomUi();
       });
     }
+
+    ['roomEvoGrid', 'studioEvoGrid'].forEach(function (gridId) {
+      const evoEl = document.getElementById(gridId);
+      if (!evoEl) return;
+      evoEl.addEventListener('click', function (e) {
+        const card = e.target.closest('[data-evo-lv]');
+        if (!card || !charModalDraft) return;
+        const lv = Number(card.getAttribute('data-evo-lv') || 1);
+        const actual = PebblCharacter.computeGrowth(appData).level;
+        previewEvolutionLevel = (previewEvolutionLevel === lv) ? null : (lv === actual ? null : lv);
+        refreshCharacterRoomUi();
+      });
+    });
 
     const charPresetGrid = document.getElementById('charPresetGrid');
     if (charPresetGrid) {
@@ -2453,7 +2513,7 @@
           renderIsaScanReview();
           showToast(isaScanDraftItems.length + '종의 보유 종목을 인식했습니다!');
         }).catch(function (err) {
-          showToast(err && err.message ? err.message : 'ISA 이미지 분석 실패', true);
+          showToast(err && err.message ? err.message : '보유 종목 이미지 분석 실패', true);
           if (err && err.code === 'AUTH_REQUIRED') {
             closeModal('isaScanModal');
             openConnectModal();

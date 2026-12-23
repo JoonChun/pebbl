@@ -3,18 +3,11 @@
  *
  * Renders a frameless, borderless 3D-shaded companion directly on the open canvas
  * (Home) or inside an architectural Room & Studio Workspace (Character Room),
- * reacting to 4 financial states:
+ * reacting to 4 financial states (mood) AND evolving visually across Lv.1 ~ Lv.4:
  *   - 'happy'  : 예산 여유
  *   - 'steady' : 예산 보통
  *   - 'warn'   : 예산 초과
  *   - 'danger' : 상환 필요
- *
- * Future personal 3D modeling (.glb / Spline / Three.js):
- *   - Setting a .glb URL or testing a local .glb file automatically mounts a
- *     transparent <model-viewer> stage with soft floor shadows & clip binding.
- *   - Supports evolution slots (Lv.1 ~ Lv.4) based on habit/goal milestones.
- *   - Or register a custom renderer:
- *     window.PebblCharacter.registerRenderer('model3d', function (el, state, cfg) { ... });
  */
 (function (global) {
   'use strict';
@@ -22,11 +15,12 @@
   const STORAGE_KEY = 'pebbl_character_config_v1';
   const LEGACY_STORAGE_KEY = 'chagok_character_config_v1';
   const GROWTH_HIGHWATER_KEY = 'pebbl_growth_highwater_v1';
+  const OWNER_EMAIL_HASH = '4989d22e';
   let uidCounter = 0;
   let modelViewerLoading = false;
 
   const DEFAULT_CONFIG = {
-    preset: 'pebble', // 'pebble' | 'sprout' | 'pixel' | 'custom'
+    preset: 'pebble', // 'pebble' | 'sprout' | 'pixel' | 'custom' | (owner-only 'pebbot')
     name: '',
     room: {
       theme: 'studio', // 'studio' | 'sunroom' | 'desk' | 'night'
@@ -85,18 +79,25 @@
     }
   };
 
-  const PRESETS = [
+  const PUBLIC_PRESETS = [
     { id: 'pebble', name: '피블 3D', desc: '매트 세라믹 3D 조약돌 캐릭터' },
-    { id: 'sprout', name: '새싹 화분 3D', desc: '재정 상태에 따라 반응하는 3D 새싹' },
+    { id: 'sprout', name: '새싹 화분 3D', desc: '성장할수록 꽃이 피는 3D 새싹' },
     { id: 'pixel',  name: '복셀 버디 3D', desc: '입체 복셀 스타일 캐릭터' },
     { id: 'custom', name: '내 캐릭터 · 3D', desc: '개인 이미지 또는 3D .glb 모델' }
   ];
 
+  const OWNER_PRESET = {
+    id: 'pebbot',
+    name: '피봇 3D',
+    desc: '오너 전용 자율주행 3D 로봇',
+    ownerOnly: true
+  };
+
   const ROOM_THEMES = [
-    { id: 'studio',  name: '웜 캔버스',   desc: '따뜻한 페이퍼 톤 기본 공간', minLevel: 1, swatch: '#F5F2EB' },
-    { id: 'sunroom', name: '창가 햇살',   desc: '오후 햇빛이 스며드는 창가',   minLevel: 1, swatch: '#F7EFE2' },
-    { id: 'desk',    name: '작업실 데스크', desc: '우드 선반과 작업등 분위기',  minLevel: 2, swatch: '#ECE4D8' },
-    { id: 'night',   name: '고요한 서재', desc: '차분한 다크 세라믹 스튜디오', minLevel: 3, swatch: '#232730' }
+    { id: 'studio',  name: '웜 캔버스',     desc: '따뜻한 페이퍼 톤 기본 공간', minLevel: 1, swatch: '#F5F2EB' },
+    { id: 'sunroom', name: '창가 햇살',     desc: '오후 햇빛이 스며드는 창가',   minLevel: 1, swatch: '#F7EFE2' },
+    { id: 'desk',    name: '작업실 데스크', desc: '우드 선반과 작업등 분위기',   minLevel: 2, swatch: '#ECE4D8' },
+    { id: 'night',   name: '고요한 서재',   desc: '차분한 다크 세라믹 스튜디오', minLevel: 3, swatch: '#232730' }
   ];
 
   const ROOM_PROPS = [
@@ -117,6 +118,40 @@
   ];
 
   const customRenderers = Object.create(null);
+
+  function fnv1a32(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h.toString(16);
+  }
+
+  function isOwnerUser(email) {
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean) return false;
+    return fnv1a32(clean) === OWNER_EMAIL_HASH;
+  }
+
+  function getCurrentUserEmail() {
+    try {
+      if (global.PebblFirebase && typeof global.PebblFirebase.getCurrentUser === 'function') {
+        const u = global.PebblFirebase.getCurrentUser();
+        return (u && u.email) ? u.email : '';
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  function getPresets(email) {
+    const targetEmail = email !== undefined ? email : getCurrentUserEmail();
+    const list = PUBLIC_PRESETS.slice();
+    if (isOwnerUser(targetEmail)) {
+      list.splice(3, 0, OWNER_PRESET);
+    }
+    return list;
+  }
 
   function cloneDefaults() {
     return JSON.parse(JSON.stringify(DEFAULT_CONFIG));
@@ -260,13 +295,13 @@
     document.head.appendChild(s);
   }
 
-  /* ---- Habit & Goal Growth Calculator (Never regresses on market dips!) ---- */
+  /* ---- Habit & Goal Growth Calculator ---- */
   function weekKeyFromDate(dateStr) {
     const parts = String(dateStr || '').split('-');
     if (parts.length !== 3) return '';
     const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
     if (isNaN(d.getTime())) return '';
-    const diff = (d.getDay() + 6) % 7; // Monday = 0
+    const diff = (d.getDay() + 6) % 7;
     d.setDate(d.getDate() - diff);
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
@@ -281,7 +316,6 @@
     const cmaNow = Math.max(0, Number(totals.cmaBalance || 0));
     const goalPct = cmaGoal > 0 ? Math.min(100, Math.round((cmaNow / cmaGoal) * 100)) : 0;
 
-    // Count distinct weeks with recorded variable/debit spending that stayed within weeklyDebitLimit
     const byWeek = Object.create(null);
     items.forEach(function (it) {
       if (!it || !it.date) return;
@@ -301,7 +335,6 @@
     else if (totalRecords >= 20 || budgetWeeks >= 2 || goalPct >= 50) level = 3;
     else if (totalRecords >= 5 || budgetWeeks >= 1 || goalPct >= 25) level = 2;
 
-    // Never demote in non-demo mode once unlocked
     if (!data.isDemo) {
       try {
         const prev = Number(localStorage.getItem(GROWTH_HIGHWATER_KEY) || 1);
@@ -332,11 +365,12 @@
     };
   }
 
-  /* ---- Preset 1: Sculpted Matte Ceramic 3D Pebble (Zero 2D outline!) ---- */
-  function renderPebble3D(stateKey, size, shadowScale) {
+  /* ---- Preset 1: Sculpted Matte Ceramic 3D Pebble (Evolves Lv.1 -> Lv.4) ---- */
+  function renderPebble3D(stateKey, size, shadowScale, level) {
     const id = 'p3d_' + (++uidCounter);
     const dark = isDarkTheme();
     const m = STATE_META[stateKey] || STATE_META.steady;
+    const lv = Math.min(4, Math.max(1, Number(level || 1)));
     const sMul = clamp(shadowScale, 0.3, 1.4, 1);
 
     const cLight = dark ? '#56606E' : '#FFFFFF';
@@ -390,6 +424,34 @@
         '<path d="M61 82 Q70 88.5 79 82" stroke="' + browColor + '" stroke-width="3.5" stroke-linecap="round" fill="none"/>';
     }
 
+    // Evolution details Lv.2 ~ Lv.4
+    let evoBack = '';
+    let evoTop = '';
+    if (lv >= 3) {
+      // Lv.3+: stacked base pebble cushion + soft side nubs
+      evoBack +=
+        '<ellipse cx="70" cy="109" rx="46" ry="12" fill="url(#' + id + '_body)"/>' +
+        '<ellipse cx="70" cy="106" rx="34" ry="5" fill="' + shadowAmbient + '" opacity="' + (dark ? '0.45' : '0.14') + '" filter="url(#' + id + '_contactBlur)"/>';
+    }
+    if (lv === 2) {
+      // Lv.2: fresh tiny sprout leaf beside top pebble
+      evoTop +=
+        '<path d="M84 19 Q95 10 99 17 Q92 24 84 19 Z" fill="#3B8E6E"/>' +
+        '<path d="M84 19 Q87 7 94 9 Q91 17 84 19 Z" fill="#5CB38E"/>';
+    } else if (lv === 3) {
+      // Lv.3: twin stacked accent pebbles + soft leaf
+      evoTop +=
+        '<rect x="61" y="4" width="18" height="9" rx="4.5" fill="url(#' + id + '_body)"/>' +
+        '<path d="M85 18 Q96 10 100 17 Q93 23 85 18 Z" fill="#3B8E6E"/>';
+    } else if (lv >= 4) {
+      // Lv.4: matte gold miniature crown + subtle sparkle gems
+      evoTop +=
+        '<path d="M58 14 L60 4 L66 10 L70 2 L74 10 L80 4 L82 14 Z" fill="url(#' + id + '_gold)"/>' +
+        '<circle cx="70" cy="2" r="2.1" fill="#FFF7D6"/>' +
+        '<circle cx="24" cy="40" r="2.2" fill="#E6C25A" opacity="0.85"/>' +
+        '<circle cx="117" cy="46" r="1.8" fill="#E6C25A" opacity="0.75"/>';
+    }
+
     const h = Math.round(size * 0.96);
     return (
       '<svg class="char-svg" viewBox="0 0 140 134" width="' + size + '" height="' + h + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
@@ -405,26 +467,27 @@
             '<stop offset="55%" stop-color="' + m.topMid + '"/>' +
             '<stop offset="100%" stop-color="' + m.topDeep + '"/>' +
           '</radialGradient>' +
-          '<filter id="' + id + '_floorBlur" x="-40%" y="-60%" width="180%" height="240%">' +
-            '<feGaussianBlur stdDeviation="5.5"/>' +
-          '</filter>' +
-          '<filter id="' + id + '_contactBlur" x="-30%" y="-60%" width="160%" height="220%">' +
-            '<feGaussianBlur stdDeviation="2.2"/>' +
-          '</filter>' +
-          '<filter id="' + id + '_soft" x="-50%" y="-50%" width="200%" height="200%">' +
-            '<feGaussianBlur stdDeviation="2.8"/>' +
-          '</filter>' +
+          '<linearGradient id="' + id + '_gold" x1="0%" y1="0%" x2="100%" y2="100%">' +
+            '<stop offset="0%" stop-color="#FCE59B"/>' +
+            '<stop offset="55%" stop-color="#DEB44A"/>' +
+            '<stop offset="100%" stop-color="#A87E22"/>' +
+          '</linearGradient>' +
+          '<filter id="' + id + '_floorBlur" x="-40%" y="-60%" width="180%" height="240%"><feGaussianBlur stdDeviation="5.5"/></filter>' +
+          '<filter id="' + id + '_contactBlur" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="2.2"/></filter>' +
+          '<filter id="' + id + '_soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.8"/></filter>' +
         '</defs>' +
-        '<ellipse cx="72" cy="117" rx="41" ry="8.5" fill="' + shadowAmbient + '" opacity="' + shadowAmbientOp + '" filter="url(#' + id + '_floorBlur)"/>' +
-        '<ellipse cx="70" cy="115" rx="26" ry="4.5" fill="' + shadowAmbient + '" opacity="' + shadowContactOp + '" filter="url(#' + id + '_contactBlur)"/>' +
-        '<ellipse cx="70" cy="115" rx="22" ry="3.8" fill="' + m.bounce + '" filter="url(#' + id + '_floorBlur)"/>' +
+        '<ellipse cx="72" cy="119" rx="' + (lv >= 3 ? '46' : '41') + '" ry="8.5" fill="' + shadowAmbient + '" opacity="' + shadowAmbientOp + '" filter="url(#' + id + '_floorBlur)"/>' +
+        '<ellipse cx="70" cy="117" rx="' + (lv >= 3 ? '32' : '26') + '" ry="4.5" fill="' + shadowAmbient + '" opacity="' + shadowContactOp + '" filter="url(#' + id + '_contactBlur)"/>' +
+        '<ellipse cx="70" cy="117" rx="22" ry="3.8" fill="' + m.bounce + '" filter="url(#' + id + '_floorBlur)"/>' +
         '<g class="char-motion-' + stateKey + '">' +
           '<g ' + pose + '>' +
+            evoBack +
             '<path d="M26 76 C26 40 43 24 70 24 C97 24 114 40 114 76 C114 101 97 113 70 113 C43 113 26 101 26 76 Z" fill="url(#' + id + '_body)"/>' +
             '<ellipse cx="52" cy="43" rx="18" ry="9" transform="rotate(-22 52 43)" fill="#FFFFFF" opacity="' + (dark ? '0.16' : '0.78') + '" filter="url(#' + id + '_soft)"/>' +
             '<ellipse cx="70" cy="28" rx="16" ry="4" fill="' + shadowAmbient + '" opacity="' + (dark ? '0.45' : '0.15') + '" filter="url(#' + id + '_contactBlur)"/>' +
-            '<rect x="54" y="12" width="32" height="15" rx="7.5" fill="url(#' + id + '_crown)"/>' +
-            '<ellipse cx="64" cy="16.2" rx="7" ry="2.2" fill="#FFFFFF" opacity="0.45" filter="url(#' + id + '_contactBlur)"/>' +
+            '<rect x="54" y="13" width="32" height="14" rx="7" fill="url(#' + id + '_crown)"/>' +
+            '<ellipse cx="64" cy="17" rx="7" ry="2.1" fill="#FFFFFF" opacity="0.45" filter="url(#' + id + '_contactBlur)"/>' +
+            evoTop +
             face +
           '</g>' +
         '</g>' +
@@ -432,11 +495,12 @@
     );
   }
 
-  /* ---- Preset 2: Sculpted 3D Ceramic Sprout Pot ---- */
-  function renderSprout3D(stateKey, size, shadowScale) {
+  /* ---- Preset 2: Sculpted 3D Ceramic Sprout Pot (Evolves Lv.1 -> Lv.4) ---- */
+  function renderSprout3D(stateKey, size, shadowScale, level) {
     const id = 's3d_' + (++uidCounter);
     const dark = isDarkTheme();
     const m = STATE_META[stateKey] || STATE_META.steady;
+    const lv = Math.min(4, Math.max(1, Number(level || 1)));
     const sMul = clamp(shadowScale, 0.3, 1.4, 1);
 
     const potLight = dark ? '#555E6B' : '#FFFFFF';
@@ -451,16 +515,7 @@
     let sprout = '';
     let face = '';
 
-    if (stateKey === 'happy') {
-      sprout =
-        '<path d="M70 57 V28" stroke="' + m.topDeep + '" stroke-width="4.5" stroke-linecap="round"/>' +
-        '<path d="M70 40 C50 36 44 20 59 17 C68 15 70 30 70 40 Z" fill="url(#' + id + '_leaf)"/>' +
-        '<path d="M70 35 C90 31 96 15 81 12 C72 10 70 25 70 35 Z" fill="url(#' + id + '_leaf)"/>';
-      face =
-        '<path d="M51 79 Q56 73 61 79" stroke="' + browColor + '" stroke-width="3.2" stroke-linecap="round" fill="none"/>' +
-        '<path d="M79 79 Q84 73 89 79" stroke="' + browColor + '" stroke-width="3.2" stroke-linecap="round" fill="none"/>' +
-        '<path d="M63 89 Q70 96 77 89" stroke="' + browColor + '" stroke-width="3" stroke-linecap="round" fill="none"/>';
-    } else if (stateKey === 'warn') {
+    if (stateKey === 'warn') {
       sprout =
         '<path d="M70 57 Q68 38 79 31" stroke="' + m.topDeep + '" stroke-width="4.2" stroke-linecap="round" fill="none"/>' +
         '<path d="M79 31 C93 29 98 39 87 44 C79 47 76 37 79 31 Z" fill="url(#' + id + '_leaf)"/>';
@@ -468,26 +523,59 @@
         '<line x1="52" y1="80" x2="61" y2="80" stroke="' + browColor + '" stroke-width="3.2" stroke-linecap="round"/>' +
         '<line x1="79" y1="80" x2="88" y2="80" stroke="' + browColor + '" stroke-width="3.2" stroke-linecap="round"/>' +
         '<circle cx="70" cy="91" r="3.4" fill="' + browColor + '"/>';
-    } else if (stateKey === 'danger') {
-      sprout =
-        '<path d="M70 57 V34" stroke="' + m.topDeep + '" stroke-width="4.5" stroke-linecap="round"/>' +
-        '<path d="M70 37 C58 31 58 19 70 22 C82 19 82 31 70 37 Z" fill="url(#' + id + '_leaf)"/>';
-      face =
-        '<path d="M49 74 L61 78" stroke="' + browColor + '" stroke-width="3.2" stroke-linecap="round"/>' +
-        '<path d="M91 74 L79 78" stroke="' + browColor + '" stroke-width="3.2" stroke-linecap="round"/>' +
-        '<circle cx="56" cy="83" r="3.6" fill="' + browColor + '"/><circle cx="54.8" cy="81.6" r="1.2" fill="#FFF"/>' +
-        '<circle cx="84" cy="83" r="3.6" fill="' + browColor + '"/><circle cx="82.8" cy="81.6" r="1.2" fill="#FFF"/>' +
-        '<path d="M63 93 Q70 89.5 77 93" stroke="' + browColor + '" stroke-width="3" stroke-linecap="round" fill="none"/>';
     } else {
+      const stemTop = lv >= 3 ? 20 : (lv === 2 ? 25 : 32);
       sprout =
-        '<path d="M70 57 V32" stroke="' + m.topDeep + '" stroke-width="4.2" stroke-linecap="round"/>' +
-        '<path d="M70 41 C54 38 51 24 62 22 C69 21 70 32 70 41 Z" fill="url(#' + id + '_leaf)"/>' +
-        '<path d="M70 38 C86 35 89 21 78 19 C71 18 70 29 70 38 Z" fill="url(#' + id + '_leaf)"/>';
-      face =
-        '<circle cx="56" cy="80" r="3.6" fill="' + browColor + '"/><circle cx="54.8" cy="78.6" r="1.2" fill="#FFF"/>' +
-        '<circle cx="84" cy="80" r="3.6" fill="' + browColor + '"/><circle cx="82.8" cy="78.6" r="1.2" fill="#FFF"/>' +
-        '<path d="M63 90 Q70 95 77 90" stroke="' + browColor + '" stroke-width="3" stroke-linecap="round" fill="none"/>';
+        '<path d="M70 57 V' + stemTop + '" stroke="' + m.topDeep + '" stroke-width="4.4" stroke-linecap="round"/>' +
+        '<path d="M70 42 C52 39 48 25 60 22 C68 20 70 32 70 42 Z" fill="url(#' + id + '_leaf)"/>' +
+        '<path d="M70 39 C88 36 92 22 80 19 C72 17 70 29 70 39 Z" fill="url(#' + id + '_leaf)"/>';
+      if (lv >= 2) {
+        sprout += '<path d="M70 29 C58 21 63 10 70 15 C77 10 82 21 70 29 Z" fill="url(#' + id + '_leaf)"/>';
+      }
+      if (lv === 3) {
+        // Flower buds
+        sprout +=
+          '<circle cx="53" cy="22" r="4.5" fill="#F6C8D1"/>' +
+          '<circle cx="87" cy="19" r="4.5" fill="#F6C8D1"/>' +
+          '<circle cx="70" cy="13" r="5" fill="#FBE1A0"/>';
+      } else if (lv >= 4) {
+        // Full bloom flower crown!
+        sprout +=
+          '<g transform="translate(70,15)">' +
+            '<circle cx="0" cy="-6" r="4.6" fill="#FDE68A"/>' +
+            '<circle cx="5.8" cy="-1.8" r="4.6" fill="#FDE68A"/>' +
+            '<circle cx="3.6" cy="4.8" r="4.6" fill="#FDE68A"/>' +
+            '<circle cx="-3.6" cy="4.8" r="4.6" fill="#FDE68A"/>' +
+            '<circle cx="-5.8" cy="-1.8" r="4.6" fill="#FDE68A"/>' +
+            '<circle cx="0" cy="0" r="3.6" fill="#D97706"/>' +
+          '</g>' +
+          '<circle cx="49" cy="24" r="3.6" fill="#F9A8B8"/>' +
+          '<circle cx="91" cy="21" r="3.6" fill="#F9A8B8"/>';
+      }
+
+      if (stateKey === 'happy') {
+        face =
+          '<path d="M51 79 Q56 73 61 79" stroke="' + browColor + '" stroke-width="3.2" stroke-linecap="round" fill="none"/>' +
+          '<path d="M79 79 Q84 73 89 79" stroke="' + browColor + '" stroke-width="3.2" stroke-linecap="round" fill="none"/>' +
+          '<path d="M63 89 Q70 96 77 89" stroke="' + browColor + '" stroke-width="3" stroke-linecap="round" fill="none"/>';
+      } else if (stateKey === 'danger') {
+        face =
+          '<path d="M49 74 L61 78" stroke="' + browColor + '" stroke-width="3.2" stroke-linecap="round"/>' +
+          '<path d="M91 74 L79 78" stroke="' + browColor + '" stroke-width="3.2" stroke-linecap="round"/>' +
+          '<circle cx="56" cy="83" r="3.6" fill="' + browColor + '"/><circle cx="54.8" cy="81.6" r="1.2" fill="#FFF"/>' +
+          '<circle cx="84" cy="83" r="3.6" fill="' + browColor + '"/><circle cx="82.8" cy="81.6" r="1.2" fill="#FFF"/>' +
+          '<path d="M63 93 Q70 89.5 77 93" stroke="' + browColor + '" stroke-width="3" stroke-linecap="round" fill="none"/>';
+      } else {
+        face =
+          '<circle cx="56" cy="80" r="3.6" fill="' + browColor + '"/><circle cx="54.8" cy="78.6" r="1.2" fill="#FFF"/>' +
+          '<circle cx="84" cy="80" r="3.6" fill="' + browColor + '"/><circle cx="82.8" cy="78.6" r="1.2" fill="#FFF"/>' +
+          '<path d="M63 90 Q70 95 77 90" stroke="' + browColor + '" stroke-width="3" stroke-linecap="round" fill="none"/>';
+      }
     }
+
+    const potBand = lv >= 4
+      ? '<rect x="42" y="99" width="56" height="4.5" rx="2.2" fill="#DEB44A" opacity="0.9"/>'
+      : (lv >= 2 ? '<rect x="43" y="99" width="54" height="3.5" rx="1.7" fill="' + m.topMid + '" opacity="0.35"/>' : '');
 
     const h = Math.round(size * 0.96);
     return (
@@ -514,17 +602,19 @@
           '<path d="M39 62 H101 L94 103 C93 108 88 112 82 112 H58 C52 112 47 108 46 103 Z" fill="url(#' + id + '_pot)"/>' +
           '<rect x="33" y="52" width="74" height="14" rx="7" fill="url(#' + id + '_pot)"/>' +
           '<ellipse cx="55" cy="57" rx="14" ry="2.5" fill="#FFFFFF" opacity="' + (dark ? '0.15' : '0.65') + '"/>' +
+          potBand +
           face +
         '</g>' +
       '</svg>'
     );
   }
 
-  /* ---- Preset 3: Sculpted 3D Voxel Buddy ---- */
-  function renderVoxel3D(stateKey, size, shadowScale) {
+  /* ---- Preset 3: Sculpted 3D Voxel Buddy (Evolves Lv.1 -> Lv.4) ---- */
+  function renderVoxel3D(stateKey, size, shadowScale, level) {
     const id = 'v3d_' + (++uidCounter);
     const dark = isDarkTheme();
     const m = STATE_META[stateKey] || STATE_META.steady;
+    const lv = Math.min(4, Math.max(1, Number(level || 1)));
     const sMul = clamp(shadowScale, 0.3, 1.4, 1);
 
     const topFace   = dark ? '#4B5462' : '#FFFFFF';
@@ -562,6 +652,28 @@
         '<rect x="57" y="80" width="14" height="4" rx="1" fill="' + m.topMid + '"/>';
     }
 
+    let evo = '';
+    if (lv >= 2) {
+      // Side ear voxel pods
+      evo +=
+        '<rect x="23" y="62" width="9" height="18" rx="2" fill="' + sideFace + '"/>' +
+        '<rect x="112" y="52" width="8" height="18" rx="2" fill="' + sideFace + '"/>';
+    }
+    if (lv >= 3) {
+      // Top mini booster core + glow bar
+      evo += '<rect x="40" y="92" width="46" height="4" rx="2" fill="' + m.topMid + '" opacity="0.55"/>';
+    }
+    if (lv >= 4) {
+      // Pixel gold crown + orbiting mini voxel cubes
+      evo +=
+        '<rect x="58" y="8" width="4" height="10" fill="#DEB44A"/>' +
+        '<rect x="65" y="4" width="5" height="14" fill="#FCE59B"/>' +
+        '<rect x="73" y="8" width="4" height="10" fill="#DEB44A"/>' +
+        '<rect x="58" y="14" width="19" height="5" rx="1" fill="#DEB44A"/>' +
+        '<rect x="14" y="34" width="8" height="8" rx="1.5" fill="' + m.topLight + '" opacity="0.85"/>' +
+        '<rect x="118" y="28" width="7" height="7" rx="1.5" fill="#FCE59B" opacity="0.9"/>';
+    }
+
     const h = Math.round(size * 0.96);
     return (
       '<svg class="char-svg" viewBox="0 0 140 134" width="' + size + '" height="' + h + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
@@ -578,13 +690,132 @@
           '<polygon points="56,22 66,14 88,14 78,22" fill="' + m.topLight + '"/>' +
           '<polygon points="78,22 88,14 88,26 78,34" fill="' + m.topDeep + '"/>' +
           '<rect x="56" y="22" width="22" height="12" rx="2" fill="' + m.topMid + '"/>' +
+          evo +
           face +
         '</g>' +
       '</svg>'
     );
   }
 
-  /* ---- Render Character (Home or Room Center) ---- */
+  /* ---- Owner-Only Preset: PebBot 3D (Autonomous Ceramic Robot Companion, Lv.1 -> Lv.4) ---- */
+  function renderPebbot3D(stateKey, size, shadowScale, level) {
+    const id = 'pb3d_' + (++uidCounter);
+    const dark = isDarkTheme();
+    const m = STATE_META[stateKey] || STATE_META.steady;
+    const lv = Math.min(4, Math.max(1, Number(level || 1)));
+    const sMul = clamp(shadowScale, 0.3, 1.4, 1);
+
+    const shellLight = dark ? '#5A6473' : '#FFFFFF';
+    const shellMid   = dark ? '#373F4B' : '#F2F0EA';
+    const shellDeep  = dark ? '#20252E' : '#D5D0C5';
+    const podColor   = dark ? '#2A303B' : '#DFDAD0';
+    const visorFill  = '#141820';
+    const ledColor   = stateKey === 'danger' ? '#F87171' : (stateKey === 'warn' ? '#FBBF24' : (stateKey === 'happy' ? '#34D399' : '#5EEAD4'));
+    const shadowAmbient = dark ? '#000000' : '#3F3A32';
+    const s1 = Math.min(0.85, (dark ? 0.52 : 0.16) * sMul).toFixed(2);
+    const s2 = Math.min(0.92, (dark ? 0.68 : 0.24) * sMul).toFixed(2);
+
+    const liftY = lv >= 3 ? -5 : 0;
+
+    let visorEyes = '';
+    if (stateKey === 'happy') {
+      visorEyes =
+        '<path d="M47 64 Q54 56 61 64" stroke="' + ledColor + '" stroke-width="4" stroke-linecap="round" fill="none"/>' +
+        '<path d="M79 64 Q86 56 93 64" stroke="' + ledColor + '" stroke-width="4" stroke-linecap="round" fill="none"/>' +
+        '<path d="M63 72 Q70 77 77 72" stroke="' + ledColor + '" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.85"/>';
+    } else if (stateKey === 'warn') {
+      visorEyes =
+        '<circle cx="54" cy="63" r="5" fill="none" stroke="' + ledColor + '" stroke-width="3.2"/>' +
+        '<circle cx="86" cy="63" r="5" fill="none" stroke="' + ledColor + '" stroke-width="3.2"/>' +
+        '<rect x="65" y="72" width="10" height="3" rx="1.5" fill="' + ledColor + '"/>';
+    } else if (stateKey === 'danger') {
+      visorEyes =
+        '<path d="M46 57 L62 63" stroke="' + ledColor + '" stroke-width="3.8" stroke-linecap="round"/>' +
+        '<path d="M94 57 L78 63" stroke="' + ledColor + '" stroke-width="3.8" stroke-linecap="round"/>' +
+        '<rect x="49" y="65" width="10" height="5" rx="2.5" fill="' + ledColor + '"/>' +
+        '<rect x="81" y="65" width="10" height="5" rx="2.5" fill="' + ledColor + '"/>';
+    } else {
+      visorEyes =
+        '<rect x="49" y="57" width="10" height="12" rx="5" fill="' + ledColor + '"/>' +
+        '<rect x="81" y="57" width="10" height="12" rx="5" fill="' + ledColor + '"/>' +
+        '<circle cx="52" cy="60.5" r="1.8" fill="#FFFFFF" opacity="0.8"/>' +
+        '<circle cx="84" cy="60.5" r="1.8" fill="#FFFFFF" opacity="0.8"/>';
+    }
+
+    let antenna = '<line x1="70" y1="30" x2="70" y2="16" stroke="' + podColor + '" stroke-width="3.6" stroke-linecap="round"/>' +
+                  '<circle cx="70" cy="14" r="4.5" fill="' + ledColor + '"/>';
+    if (lv >= 3) {
+      // Dual robotics antennas
+      antenna =
+        '<line x1="56" y1="32" x2="50" y2="16" stroke="' + podColor + '" stroke-width="3.2" stroke-linecap="round"/>' +
+        '<circle cx="49" cy="14" r="3.8" fill="' + ledColor + '"/>' +
+        '<line x1="84" y1="32" x2="90" y2="16" stroke="' + podColor + '" stroke-width="3.2" stroke-linecap="round"/>' +
+        '<circle cx="91" cy="14" r="3.8" fill="' + ledColor + '"/>';
+    }
+
+    let evoParts = '';
+    if (lv >= 2) {
+      // Side sensor pods + chest core LED
+      evoParts +=
+        '<rect x="20" y="53" width="11" height="22" rx="5.5" fill="' + podColor + '"/>' +
+        '<rect x="109" y="53" width="11" height="22" rx="5.5" fill="' + podColor + '"/>' +
+        '<circle cx="70" cy="96" r="5" fill="' + visorFill + '"/>' +
+        '<circle cx="70" cy="96" r="2.6" fill="' + ledColor + '"/>';
+    }
+    if (lv >= 3) {
+      // Hovering thruster ring under body
+      evoParts +=
+        '<ellipse cx="70" cy="112" rx="22" ry="4.5" fill="none" stroke="' + ledColor + '" stroke-width="2.6" opacity="0.78"/>';
+    }
+    if (lv >= 4) {
+      // Gold halo sensor + 2 autonomous orbiting mini-drones
+      evoParts +=
+        '<ellipse cx="70" cy="14" rx="18" ry="4.2" fill="none" stroke="#E6C25A" stroke-width="2.6"/>' +
+        '<g transform="translate(14,34)">' +
+          '<circle cx="6" cy="6" r="6" fill="url(#' + id + '_shell)"/>' +
+          '<circle cx="6" cy="6" r="2.2" fill="' + ledColor + '"/>' +
+        '</g>' +
+        '<g transform="translate(114,34)">' +
+          '<circle cx="6" cy="6" r="6" fill="url(#' + id + '_shell)"/>' +
+          '<circle cx="6" cy="6" r="2.2" fill="#E6C25A"/>' +
+        '</g>';
+    }
+
+    const h = Math.round(size * 0.96);
+    return (
+      '<svg class="char-svg" viewBox="0 0 140 134" width="' + size + '" height="' + h + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+        '<defs>' +
+          '<radialGradient id="' + id + '_shell" cx="34%" cy="24%" r="74%">' +
+            '<stop offset="0%" stop-color="' + shellLight + '"/>' +
+            '<stop offset="56%" stop-color="' + shellMid + '"/>' +
+            '<stop offset="100%" stop-color="' + shellDeep + '"/>' +
+          '</radialGradient>' +
+          '<filter id="' + id + '_fl" x="-40%" y="-60%" width="180%" height="240%"><feGaussianBlur stdDeviation="5.5"/></filter>' +
+          '<filter id="' + id + '_ct" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="2.2"/></filter>' +
+        '</defs>' +
+        '<ellipse cx="72" cy="119" rx="38" ry="7.8" fill="' + shadowAmbient + '" opacity="' + s1 + '" filter="url(#' + id + '_fl)"/>' +
+        '<ellipse cx="70" cy="117" rx="24" ry="4" fill="' + shadowAmbient + '" opacity="' + s2 + '" filter="url(#' + id + '_ct)"/>' +
+        '<ellipse cx="70" cy="117" rx="18" ry="3.2" fill="' + m.bounce + '" filter="url(#' + id + '_fl)"/>' +
+        '<g class="char-motion-' + stateKey + '">' +
+          '<g transform="translate(0,' + liftY + ')">' +
+            antenna +
+            '<!-- Compact robot lower torso -->' +
+            '<rect x="44" y="83" width="52" height="24" rx="12" fill="url(#' + id + '_shell)"/>' +
+            '<!-- Sculpted rounded robot head -->' +
+            '<rect x="28" y="30" width="84" height="58" rx="26" fill="url(#' + id + '_shell)"/>' +
+            '<ellipse cx="52" cy="40" rx="16" ry="5" transform="rotate(-14 52 40)" fill="#FFFFFF" opacity="' + (dark ? '0.16' : '0.72') + '"/>' +
+            '<!-- Glossy dark LED visor -->' +
+            '<rect x="37" y="45" width="66" height="36" rx="16" fill="' + visorFill + '"/>' +
+            '<path d="M46 50 H92" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.12"/>' +
+            visorEyes +
+            evoParts +
+          '</g>' +
+        '</g>' +
+      '</svg>'
+    );
+  }
+
+  /* ---- Render Character (Home, Room Center, or Evolution Card) ---- */
   function render(containerEl, stateKey, options) {
     if (!containerEl) return;
     const opts = options || {};
@@ -594,19 +825,26 @@
     const stage = cfg.stage || DEFAULT_CONFIG.stage;
     const scale = opts.applyStage !== false ? clamp(stage.scale, 0.75, 1.35, 1) : 1;
     const offsetY = opts.applyStage !== false ? Math.round(clamp(stage.offsetY, -18, 18, 0)) : 0;
-    const shadowOpacity = clamp(stage.shadowOpacity, 0.3, 1.4, 1);
+    const shadowOpacity = opts.applyStage !== false ? clamp(stage.shadowOpacity, 0.3, 1.4, 1) : 1;
     const size = Math.round(baseSize * scale);
-    const levelKey = 'lv' + Math.min(4, Math.max(1, Number(opts.level || 1)));
+    const levelNum = Math.min(4, Math.max(1, Number(opts.level || 1)));
+    const levelKey = 'lv' + levelNum;
     const modelUrl = opts.previewModelUrl || (cfg.model3d && cfg.model3d.url) || '';
 
-    containerEl.setAttribute('data-character-preset', cfg.preset);
+    // Gate owner-only preset if non-owner
+    let presetId = cfg.preset || 'pebble';
+    if (presetId === 'pebbot' && !opts.allowOwnerPreview && !isOwnerUser(getCurrentUserEmail())) {
+      presetId = 'pebble';
+    }
+
+    containerEl.setAttribute('data-character-preset', presetId);
     containerEl.setAttribute('data-character-state', state);
 
     const wrapOpen = offsetY ? ('<div style="transform:translateY(' + offsetY + 'px);">') : '';
     const wrapClose = offsetY ? '</div>' : '';
 
-    // 1. Custom registered 3D renderer hook or <model-viewer> (.glb)
-    if ((cfg.preset === 'custom' || opts.previewModelUrl) && modelUrl) {
+    // 1. Custom 3D <model-viewer> (.glb)
+    if ((presetId === 'custom' || opts.previewModelUrl) && modelUrl && !opts.forceEvolutionSlot) {
       if (customRenderers.model3d && !opts.previewModelUrl) {
         customRenderers.model3d(containerEl, state, cfg, opts);
         return;
@@ -626,12 +864,12 @@
       return;
     }
 
-    // 2. Custom user image (supports evolution slot -> state image -> default image)
-    if (cfg.preset === 'custom') {
+    // 2. Custom user image (evolution slot -> state image -> default image)
+    if (presetId === 'custom') {
       const stageImg = (cfg.stageImages && cfg.stageImages[levelKey]) || '';
       const stateImg = (cfg.customImages && cfg.customImages[state]) || '';
       const defaultImg = (cfg.customImages && cfg.customImages.default) || '';
-      const imgSrc = stateImg || stageImg || defaultImg;
+      const imgSrc = opts.forceEvolutionSlot ? (stageImg || defaultImg) : (stateImg || stageImg || defaultImg);
       if (imgSrc) {
         containerEl.innerHTML =
           wrapOpen +
@@ -642,28 +880,32 @@
           wrapClose;
         return;
       }
-      containerEl.innerHTML = wrapOpen + renderPebble3D(state, size, shadowOpacity) + wrapClose;
+      containerEl.innerHTML = wrapOpen + renderPebble3D(state, size, shadowOpacity, levelNum) + wrapClose;
       return;
     }
 
-    if (customRenderers[cfg.preset]) {
-      customRenderers[cfg.preset](containerEl, state, cfg, opts);
+    if (customRenderers[presetId]) {
+      customRenderers[presetId](containerEl, state, cfg, opts);
       return;
     }
 
-    if (cfg.preset === 'sprout') {
-      containerEl.innerHTML = wrapOpen + renderSprout3D(state, size, shadowOpacity) + wrapClose;
+    if (presetId === 'pebbot') {
+      containerEl.innerHTML = wrapOpen + renderPebbot3D(state, size, shadowOpacity, levelNum) + wrapClose;
       return;
     }
-    if (cfg.preset === 'pixel') {
-      containerEl.innerHTML = wrapOpen + renderVoxel3D(state, size, shadowOpacity) + wrapClose;
+    if (presetId === 'sprout') {
+      containerEl.innerHTML = wrapOpen + renderSprout3D(state, size, shadowOpacity, levelNum) + wrapClose;
+      return;
+    }
+    if (presetId === 'pixel') {
+      containerEl.innerHTML = wrapOpen + renderVoxel3D(state, size, shadowOpacity, levelNum) + wrapClose;
       return;
     }
 
-    containerEl.innerHTML = wrapOpen + renderPebble3D(state, size, shadowOpacity) + wrapClose;
+    containerEl.innerHTML = wrapOpen + renderPebble3D(state, size, shadowOpacity, levelNum) + wrapClose;
   }
 
-  /* ---- Architectural Room Diorama Stage (Character Room) ---- */
+  /* ---- Architectural Room Diorama Stage ---- */
   function buildRoomPropsSvg(activeProps, themeId, growth, noteText) {
     const isNight = themeId === 'night' || isDarkTheme();
     const has = function (id) { return activeProps.indexOf(id) !== -1; };
@@ -683,14 +925,12 @@
 
     let parts = '';
 
-    // Wall window sunbeams for sunroom theme
     if (themeId === 'sunroom') {
       parts +=
         '<polygon points="35,0 130,0 175,180 65,180" fill="' + (isNight ? 'rgba(255,255,255,0.04)' : 'rgba(255,250,235,0.52)') + '"/>' +
         '<polygon points="150,0 215,0 250,180 185,180" fill="' + (isNight ? 'rgba(255,255,255,0.025)' : 'rgba(255,250,235,0.34)') + '"/>';
     }
 
-    // Minimalist oak wall shelf for desk theme
     if (themeId === 'desk') {
       parts +=
         '<rect x="24" y="64" width="110" height="8" rx="4" fill="' + (isNight ? '#3C352E' : '#CBBAA2') + '"/>' +
@@ -698,7 +938,6 @@
         '<rect x="118" y="72" width="6" height="9" rx="2" fill="' + (isNight ? '#28231E' : '#A9967D') + '"/>';
     }
 
-    // Wall Frame (Lv.2) — centered cleanly on wall above character
     if (has('frame')) {
       const label = escAttr((noteText || ('목표 ' + (growth.goalPct || 0) + '%')).slice(0, 12));
       parts +=
@@ -709,7 +948,6 @@
         '</g>';
     }
 
-    // Payday Wall Calendar Badge (Lv.3) — right wall below HUD
     if (has('clock')) {
       const dLabel = escAttr((growth && growth.paydayLabel) || 'D-DAY');
       parts +=
@@ -721,14 +959,12 @@
         '</g>';
     }
 
-    // Floor Woven Rug (Lv.1)
     if (has('rug')) {
       parts +=
         '<ellipse cx="180" cy="186" rx="106" ry="24" fill="' + rugMain + '"/>' +
         '<ellipse cx="180" cy="186" rx="94" ry="18" fill="none" stroke="' + rugRing + '" stroke-width="1.8" stroke-dasharray="5 4"/>';
     }
 
-    // Arch Floor Lamp on left (Lv.1)
     if (has('lamp')) {
       parts +=
         '<g transform="translate(30,48)">' +
@@ -741,7 +977,6 @@
         '</g>';
     }
 
-    // Ceramic Monstera Plant on right (Lv.1)
     if (has('plant')) {
       parts +=
         '<g transform="translate(274,98)">' +
@@ -754,7 +989,6 @@
         '</g>';
     }
 
-    // Stacked Notebooks & Ceramic Mug on left-front (Lv.2)
     if (has('books')) {
       parts +=
         '<g transform="translate(68,154)">' +
@@ -766,7 +1000,6 @@
         '</g>';
     }
 
-    // Ceramic Trophy on right-mid (Lv.4)
     if (has('trophy')) {
       parts +=
         '<g transform="translate(248,144)">' +
@@ -786,7 +1019,6 @@
             '<stop offset="100%" stop-color="' + (isNight ? '#14171D' : '#DFD8CA') + '"/>' +
           '</linearGradient>' +
         '</defs>' +
-        '<!-- Floor horizon -->' +
         '<rect x="0" y="148" width="360" height="72" fill="url(#' + id + '_floor)"/>' +
         '<line x1="0" y1="148" x2="360" y2="148" stroke="' + (isNight ? 'rgba(255,255,255,0.06)' : 'rgba(63,58,50,0.08)') + '" stroke-width="1"/>' +
         parts +
@@ -799,9 +1031,9 @@
     const opts = options || {};
     const cfg = opts.config || getConfig();
     const g = growth || { level: 1, title: '새 출발', goalPct: 0, paydayLabel: '' };
+    const displayLevel = opts.previewLevel ? Math.min(4, Math.max(1, Number(opts.previewLevel))) : g.level;
     const themeId = (cfg.room && cfg.room.theme) || 'studio';
     const rawProps = (cfg.room && Array.isArray(cfg.room.props)) ? cfg.room.props : [];
-    // Filter props to those unlocked at current level
     const unlockedProps = rawProps.filter(function (pid) {
       const meta = ROOM_PROPS.find(function (p) { return p.id === pid; });
       return meta && g.level >= meta.minLevel;
@@ -817,14 +1049,16 @@
       render(charLayer, stateKey, {
         size: opts.size || 138,
         config: cfg,
-        level: g.level,
+        level: displayLevel,
         previewModelUrl: opts.previewModelUrl || ''
       });
     }
   }
 
   const api = {
-    PRESETS: PRESETS,
+    PRESETS: PUBLIC_PRESETS,
+    getPresets: getPresets,
+    isOwnerUser: isOwnerUser,
     STATE_META: STATE_META,
     ROOM_THEMES: ROOM_THEMES,
     ROOM_PROPS: ROOM_PROPS,

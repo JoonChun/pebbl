@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="description" content="피블(pebbl) - Google Sheets 기반 실시간 개인 자산·예산·카드실적·ISA·문자 자동파싱 PWA 가계부">
+  <meta name="description" content="피블(pebbl) - 개인 자산·예산·카드실적·보유 종목·영수증 AI 스캔 PWA 가계부">
   <meta name="theme-color" content="#F5F4F0" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#111315" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -96,7 +96,7 @@
           </div>
           <div class="hero-kpi num" id="homeNetWorth">-</div>
           <div class="hero-sub-row num">
-            <span>ISA <strong id="homeIsaEval">-</strong></span>
+            <span>보유 종목 <strong id="homeIsaEval">-</strong></span>
             <span class="hero-sep" aria-hidden="true">·</span>
             <span>기타 <strong id="homeOtherSub">-</strong></span>
             <span id="homeIsaPnlInline"></span>
@@ -378,13 +378,13 @@
         </div>
       </section>
 
-      <!-- TAB 3: ISA 실시간 -->
-      <section class="tab-panel" id="tab-isa" aria-label="ISA 포트폴리오">
-        <!-- Open Canvas ISA Hero (matches Home Net Worth Hero) -->
+      <!-- TAB 3: 보유 종목 -->
+      <section class="tab-panel" id="tab-isa" aria-label="보유 종목 포트폴리오">
+        <!-- Open Canvas Portfolio Hero (matches Home Net Worth Hero) -->
         <div class="canvas-hero">
           <div class="networth-head">
             <div class="networth-title-wrap">
-              <h2 class="section-eyebrow">ISA 포트폴리오</h2>
+              <h2 class="section-eyebrow">보유 종목</h2>
               <span class="section-sub-date num" id="isaQtyBadge">0주</span>
             </div>
           </div>
@@ -413,10 +413,10 @@
           </div>
         </div>
 
-        <!-- Unified Bankbook List for ETFs (replaces 4 separate heavy cards) -->
+        <!-- Unified Bankbook List for Holdings -->
         <div class="home-section bankbook-list">
           <div class="section-head" style="padding-top:12px;margin-bottom:4px;">
-            <h2 class="section-title">보유 ETF 상세</h2>
+            <h2 class="section-title">보유 종목 상세</h2>
             <div class="isa-head-actions">
               <button type="button" class="inline-action-link" id="openIsaScanBtn">스크린샷 스캔</button>
               <button type="button" class="inline-action-link" id="openAddHoldingBtn">+ 종목 추가</button>
@@ -468,7 +468,7 @@
     </button>
     <button class="nav-btn" data-tab="isa" id="navIsaBtn" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline><polyline points="16 7 22 7 22 13"></polyline></svg>
-      <span>ISA</span>
+      <span>보유종목</span>
     </button>
     <button class="nav-btn" data-tab="assets" id="navAssetsBtn" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
@@ -625,13 +625,13 @@
     <div class="sheet settings-sheet">
       <div class="sheet-handle"></div>
       <div class="sheet-head settings-head">
-        <h2 class="sheet-title" id="isaScanSheetTitle">ISA 보유 종목 스크린샷 스캔</h2>
+        <h2 class="sheet-title" id="isaScanSheetTitle">보유 종목 스크린샷 스캔</h2>
         <button class="sheet-close" type="button" data-close-modal="isaScanModal" aria-label="닫기">×</button>
       </div>
 
       <div id="isaScanStepUpload">
         <p class="tile-meta" style="margin:0 0 12px;">
-          토스증권·미래에셋·키움·삼성·KB·나무 등 ISA/주식 잔고 화면을 캡처해 올리면 종목명·수량·평균매입가·현재가를 AI가 한 번에 정리해 드려요.
+          토스증권·미래에셋·키움·삼성·KB·나무 등 증권사 잔고 화면을 캡처해 올리면 종목명·수량·평균매입가·현재가를 AI가 한 번에 정리해 드려요.
         </p>
         <label class="scan-drop-btn" for="isaPhotoInput">
           <div class="scan-drop-main">
@@ -1258,11 +1258,11 @@
           </label>
         </div>
 
-        <div class="s-group-label">3. 투자 포트폴리오</div>
+        <div class="s-group-label">3. 보유 종목</div>
         <div class="s-group">
           <label class="onb-toggle-row" for="onbSeedIsa">
             <div class="s-row-label">
-              <span class="s-row-title">ISA · 주식 포트폴리오 샘플로 시작</span>
+              <span class="s-row-title">보유 종목 샘플로 시작</span>
               <span class="s-row-sub">종목은 언제든 자유롭게 추가·삭제 가능</span>
             </div>
             <input type="checkbox" id="onbSeedIsa" checked>
@@ -1299,7 +1299,7 @@
           <div class="room-char-layer" id="charModalPreview"></div>
         </div>
 
-        <!-- TAB PANEL 1: MY ROOM (Growth, Themes, Props, Wall Note) -->
+        <!-- TAB PANEL 1: MY ROOM (Growth, Evolution Showcase, Themes, Props, Wall Note) -->
         <div id="roomPanelRoom" role="tabpanel" aria-labelledby="roomTabBtn">
           <div class="room-card">
             <div class="room-card-head">
@@ -1322,6 +1322,14 @@
                 <span class="room-stat-v num" id="roomStatGoal">0%</span>
               </div>
             </div>
+          </div>
+
+          <div class="room-card">
+            <div class="room-card-head">
+              <h2 class="room-card-title">진화 단계</h2>
+              <span class="room-card-sub">탭해서 룸에서 미리보기</span>
+            </div>
+            <div class="evo-grid" id="roomEvoGrid"></div>
           </div>
 
           <div class="room-card">
@@ -1351,7 +1359,7 @@
           </div>
         </div>
 
-        <!-- TAB PANEL 2: STUDIO WORKSPACE (Preset, Stage Sliders, Custom Images, Evolution Slots, 3D GLB) -->
+        <!-- TAB PANEL 2: STUDIO WORKSPACE (Preset, Evolution Preview, Stage Sliders, Custom Images, 3D GLB) -->
         <div id="roomPanelStudio" role="tabpanel" aria-labelledby="studioTabBtn" hidden>
           <form id="characterForm">
             <div class="room-card">
@@ -1367,6 +1375,14 @@
                   <input type="text" id="charNameInput" maxlength="20" placeholder="비워두면 상태만 깔끔하게 표시">
                 </div>
               </div>
+            </div>
+
+            <div class="room-card">
+              <div class="room-card-head">
+                <h2 class="room-card-title">선택 캐릭터 진화 모습</h2>
+                <span class="room-card-sub">Lv.1 → Lv.4</span>
+              </div>
+              <div class="evo-grid" id="studioEvoGrid"></div>
             </div>
 
             <div class="room-card">
