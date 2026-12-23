@@ -1,13 +1,12 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="description" content="피블(pebbl) - 개인 자산·예산·카드실적·보유 종목·영수증 AI 스캔 PWA 가계부">
-  <meta name="theme-color" content="#F5F4F0" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#111315" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F5F4F0">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>피블 · 개인 자산 &amp; 예산 트래커</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
@@ -1288,8 +1287,8 @@
         </div>
       </header>
 
-      <div class="room-scroll">
-        <!-- Persistent Live Diorama Stage -->
+      <!-- Always-Pinned Live Diorama Stage -->
+      <div class="room-stage-dock">
         <div class="room-stage" id="roomStage" data-room-theme="studio">
           <div class="room-stage-hud">
             <span class="room-hud-pill num" id="roomHudLevel">Lv.1 · 새 출발</span>
@@ -1298,6 +1297,9 @@
           <div class="room-bg-layer" aria-hidden="true"></div>
           <div class="room-char-layer" id="charModalPreview"></div>
         </div>
+      </div>
+
+      <div class="room-scroll">
 
         <!-- TAB PANEL 1: MY ROOM (Growth, Evolution Showcase, Themes, Props, Wall Note) -->
         <div id="roomPanelRoom" role="tabpanel" aria-labelledby="roomTabBtn">

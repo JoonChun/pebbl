@@ -87,10 +87,10 @@
     return Number(p[1]) + '월 ' + Number(p[2]) + '일 (' + days[d.getDay()] + ')';
   }
 
-  /* ---------------- Theme (System prefers-color-scheme) ---------------- */
+  /* ---------------- Theme (Fixed Warm Light) ---------------- */
 
   function applyTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-theme', theme || 'light');
     if (window.PebblCharacter) {
       const growth = PebblCharacter.computeGrowth(appData);
       const vp = document.getElementById('characterViewport');
@@ -101,15 +101,7 @@
   }
 
   function initTheme() {
-    if (!window.matchMedia) {
-      applyTheme('light');
-      return;
-    }
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    applyTheme(mq.matches ? 'dark' : 'light');
-    const onChange = function (e) { applyTheme(e.matches ? 'dark' : 'light'); };
-    if (mq.addEventListener) mq.addEventListener('change', onChange);
-    else if (mq.addListener) mq.addListener(onChange);
+    applyTheme('light');
   }
 
   /* ---------------- UI Chrome Helpers ---------------- */
