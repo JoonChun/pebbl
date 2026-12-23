@@ -26,6 +26,8 @@
   let pendingConfirmCallback = null;
   let currentFinancialState = 'steady';
   let charModalDraft = null;
+  let firebaseAuthAttached = false;
+  let onboardingPromptedThisSession = false;
 
   let includeAutoPay = (function () {
     try {
@@ -204,11 +206,110 @@
     }
   }
 
+  /* ---------------- Cloud & Dynamic Mode Helpers ---------------- */
+
+  function isEditableCustomMode() {
+    const mode = JoonAPI.getTransportMode();
+    return mode === 'firebase' || mode === 'demo';
+  }
+
+  function coerceRowId(val) {
+    const mode = JoonAPI.getTransportMode();
+    const s = String(val == null ? '' : val);
+    if ((mode === 'gas_api' || mode === 'gas_native') && /^\d+$/.test(s)) return Number(s);
+    return s;
+  }
+
+  function syncLabelFromData(data) {
+    const mode = JoonAPI.getTransportMode();
+    const hhmm = (data && data.updatedAt) ? String(data.updatedAt).slice(11, 16) : '';
+    if (mode === 'demo') return '체험 모드';
+    if (mode === 'firebase') return hhmm ? ('클라우드 ' + hhmm) : '클라우드 동기화';
+    return (data && data.fromCache ? '캐시 ' : '시트 ') + hhmm;
+  }
+
+  function getDynamicPaymentMethods(data) {
+    const methods = ['체크/생활비'];
+    const s = data && data.settings ? data.settings : null;
+    if (s && Array.isArray(s.cards)) {
+      s.cards.forEach(function (c) {
+        const nm = String(c && c.name ? c.name : '').trim();
+        if (nm && methods.indexOf(nm) === -1) methods.push(nm);
+      });
+    } else {
+      ['현대카드 4318', '삼성카드 3278', '우리은행 K-패스'].forEach(function (m) {
+        if (methods.indexOf(m) === -1) methods.push(m);
+      });
+    }
+    ['계좌이체', '현금'].forEach(function (m) {
+      if (methods.indexOf(m) === -1) methods.push(m);
+    });
+    return methods;
+  }
+
+  function syncDynamicPaymentUI(data) {
+    const methods = getDynamicPaymentMethods(data);
+    ['entryPayment', 'fixPayment', 'editFixPayment'].forEach(function (selId) {
+      const sel = document.getElementById(selId);
+      if (!sel) return;
+      const prev = sel.value;
+      sel.innerHTML = methods.map(function (m) {
+        return '<option value="' + esc(m) + '">' + esc(m) + '</option>';
+      }).join('');
+      if (prev) {
+        ensureSelectOption(sel, prev);
+        sel.value = prev;
+      }
+    });
+
+    const payRow = document.getElementById('payFilterRow');
+    if (payRow) {
+      const chips = [{ val: 'ALL', label: '결제수단 전체' }];
+      methods.forEach(function (m) {
+        const key = m === '체크/생활비' ? '체크' : m;
+        const label = m === '체크/생활비' ? '체크카드' : (m.length > 10 ? m.slice(0, 10) : m);
+        chips.push({ val: key, label: label });
+      });
+      if (!chips.some(function (c) { return c.val === payFilter; })) payFilter = 'ALL';
+      payRow.innerHTML = chips.map(function (c) {
+        return '<button type="button" class="chip-btn ' + (payFilter === c.val ? 'active' : '') + '" data-pay="' + esc(c.val) + '">' + esc(c.label) + '</button>';
+      }).join('');
+    }
+  }
+
+  function refreshCloudAccountUI() {
+    const mode = JoonAPI.getTransportMode();
+    const banner = document.getElementById('connectBanner');
+    if (banner) banner.style.display = mode === 'demo' ? 'flex' : 'none';
+
+    const fbUser = (window.PebblFirebase && window.PebblFirebase.getCurrentUser) ? window.PebblFirebase.getCurrentUser() : null;
+    const outBox = document.getElementById('cloudSignedOutBox');
+    const inBox = document.getElementById('cloudSignedInBox');
+    if (outBox && inBox) {
+      outBox.style.display = fbUser ? 'none' : 'block';
+      inBox.style.display = fbUser ? 'block' : 'none';
+      if (fbUser) {
+        const nameEl = document.getElementById('cloudUserName');
+        const emailEl = document.getElementById('cloudUserEmail');
+        const badgeEl = document.getElementById('cloudModeBadge');
+        const switchBtn = document.getElementById('switchToCloudModeBtn');
+        if (nameEl) nameEl.textContent = fbUser.displayName || '피블 사용자';
+        if (emailEl) emailEl.textContent = fbUser.email || '';
+        if (badgeEl) badgeEl.textContent = mode === 'firebase' ? '클라우드 동기화 중' : '시트 모드 사용 중';
+        if (switchBtn) switchBtn.style.display = mode === 'firebase' ? 'none' : 'block';
+      }
+    }
+
+    const elSync = document.getElementById('sMenuValSync');
+    if (elSync) {
+      elSync.textContent = mode === 'firebase' ? 'Google 클라우드' : (mode === 'demo' ? '체험 모드' : '시트 연결됨');
+    }
+  }
+
   /* ---------------- Data Loading ---------------- */
 
   function updateConnectionBanner() {
-    const mode = JoonAPI.getTransportMode();
-    document.getElementById('connectBanner').style.display = mode === 'demo' ? 'flex' : 'none';
+    refreshCloudAccountUI();
   }
 
   function loadData(forceRefresh) {
@@ -224,10 +325,13 @@
       if (!selectedMonth) selectedMonth = data.expenses.monthSummary.month;
       saveLocalCache(data);
       renderAll(data);
-      const hhmm = (data.updatedAt || '').slice(11, 16);
-      if (mode === 'demo') setSyncState('demo', '체험 모드');
-      else setSyncState('idle', (data.fromCache ? '캐시 ' : '시트 ') + hhmm);
+      setSyncState(mode === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
       if (forceRefresh) showToast('최신 데이터로 갱신되었습니다.');
+
+      if (mode === 'firebase' && data && data.onboarded === false && !onboardingPromptedThisSession) {
+        onboardingPromptedThisSession = true;
+        openOnboardingModal();
+      }
     }).catch(function (err) {
       setSyncState('error', err.code === 'PIN_REQUIRED' || err.code === 'INVALID_PIN' ? 'PIN 필요' : '연결 오류');
       showToast(err.message || '불러오기 실패', true);
@@ -244,6 +348,7 @@
       selectedMonth = data.expenses.monthSummary.month;
     }
     document.getElementById('autopayToggle').checked = includeAutoPay;
+    syncDynamicPaymentUI(data);
     renderCompanionStage(data);
     renderHome(data);
     renderCardPerformance(data);
@@ -251,6 +356,7 @@
     renderIsaTab(data);
     renderAssetsTab(data);
     populateSyncAccountsAndDatalist(data);
+    refreshCloudAccountUI();
   }
 
   /* ---------------- Tab 1: Home ---------------- */
@@ -434,18 +540,24 @@
     const listEl = document.getElementById('homeCardPerfList');
     if (!cp) { listEl.innerHTML = '<div class="empty-state">새로고침하여 카드 실적을 불러와 주세요.</div>'; return; }
 
-    listEl.innerHTML = [cp.hyundai, cp.samsung].map(function (card) {
+    const cards = Array.isArray(cp.list) ? cp.list : [cp.hyundai, cp.samsung].filter(Boolean);
+    if (!cards.length) {
+      listEl.innerHTML = '<div class="empty-state">등록된 신용카드가 없습니다. 설정에서 카드를 추가해 보세요.</div>';
+      return;
+    }
+
+    listEl.innerHTML = cards.map(function (card, idx) {
       if (!card) return '';
       const target = card.target || 300000;
       const logged = Number(card.logged || 0);
       const remAuto = Number(card.autoPayRemaining || 0);
       const total = includeAutoPay ? logged + remAuto : logged;
-      const pct = Math.max(0, Math.min(100, (total / target) * 100));
-      const achieved = total >= target;
+      const pct = target > 0 ? Math.max(0, Math.min(100, (total / target) * 100)) : 0;
+      const achieved = target > 0 && total >= target;
       const remText = achieved
         ? '<span class="card-perf-rem achieved">실적 달성</span>'
         : '<span class="card-perf-rem num">남은 ' + fmtWon(Math.max(0, target - total)) + '</span>';
-      const barCls = achieved ? 'pos' : (card.key === 'hyundai' ? 'warn' : 'ink');
+      const barCls = achieved ? 'pos' : (idx === 0 ? 'warn' : 'ink');
       const autoSummary = (card.autoPayItems || []).map(function (a) {
         const statusTxt = a.matched ? '반영' : (includeAutoPay ? '예정' : '제외');
         const cls = a.matched ? 'matched-item' : '';
@@ -454,7 +566,7 @@
 
       return '<div class="card-perf-block">' +
         '<div class="card-perf-top">' +
-          '<div><span class="card-perf-title">' + esc(card.title) + '</span><span class="card-perf-due">' + esc(card.billingDay) + '</span></div>' +
+          '<div><span class="card-perf-title">' + esc(card.title) + '</span>' + (card.billingDay ? '<span class="card-perf-due">' + esc(card.billingDay) + '</span>' : '') + '</div>' +
           '<div class="card-perf-amt num">' + fmtWon(total) + '<span class="card-perf-target">/ ' + fmtCompactWon(target) + '</span></div>' +
         '</div>' +
         '<div class="prog-track thin"><div class="prog-fill ' + barCls + '" style="width:' + pct.toFixed(1) + '%"></div></div>' +
@@ -474,11 +586,12 @@
     if (!extraExpenses.length) return base;
     const seen = {}, merged = [];
     base.concat(extraExpenses).forEach(function (it) {
-      if (!seen[it.rowIndex]) { seen[it.rowIndex] = true; merged.push(it); }
+      const k = String(it.rowIndex);
+      if (!seen[k]) { seen[k] = true; merged.push(it); }
     });
     merged.sort(function (a, b) {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-      return b.rowIndex - a.rowIndex;
+      return String(b.rowIndex || '').localeCompare(String(a.rowIndex || ''));
     });
     return merged;
   }
@@ -554,8 +667,9 @@
     const parts = [it.category, it.paymentMethod || ''];
     if (it.memo && it.memo !== '-') parts.push(it.memo);
     const metaLine = parts.filter(Boolean).map(esc).join(' · ');
+    const rid = esc(String(it.rowIndex));
 
-    return '<div class="tx-row" data-edit-row="' + it.rowIndex + '"><div class="tx-main"><div class="tx-title">' + esc(it.item) + '</div><div class="tx-meta">' + metaLine + '</div></div><div class="tx-right"><div class="tx-amt num ' + amtCls + '">' + prefix + fmtWon(it.amount) + '</div><button type="button" class="tx-del-btn" data-del-row="' + it.rowIndex + '" aria-label="삭제"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg></button></div></div>';
+    return '<div class="tx-row" data-edit-row="' + rid + '"><div class="tx-main"><div class="tx-title">' + esc(it.item) + '</div><div class="tx-meta">' + metaLine + '</div></div><div class="tx-right"><div class="tx-amt num ' + amtCls + '">' + prefix + fmtWon(it.amount) + '</div><button type="button" class="tx-del-btn" data-del-row="' + rid + '" aria-label="삭제"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg></button></div></div>';
   }
 
   function renderFilteredLedger(monthItems) {
@@ -772,6 +886,10 @@
   function renderIsaTab(data) {
     const s = data.isa.summary;
     const etfs = data.isa.etfs || [];
+    const editable = isEditableCustomMode();
+    const addHoldBtn = document.getElementById('openAddHoldingBtn');
+    if (addHoldBtn) addHoldBtn.style.display = editable ? 'inline-block' : 'none';
+
     document.getElementById('isaTotalEval').textContent = fmtWon(s.totalEval);
     document.getElementById('isaTotalBuy').textContent = fmtWon(s.totalBuy);
     const pnlEl = document.getElementById('isaTotalPnl');
@@ -797,29 +915,35 @@
       legend += '<div class="donut-legend-row ' + (isHi ? 'active' : '') + '" data-etf-idx="' + i + '"><div style="display:flex;align-items:center;gap:7px;min-width:0;"><span class="legend-dot" style="background:' + col + ';flex-shrink:0;"></span><span style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(etf.name) + '</span></div><span class="num" style="font-weight:700;color:var(--ink-sub);">' + (w * 100).toFixed(1) + '%</span></div>';
     });
     document.getElementById('isaDonutSvg').innerHTML = circles;
-    document.getElementById('isaDonutLegend').innerHTML = legend;
+    document.getElementById('isaDonutLegend').innerHTML = legend || '<div class="tile-meta">종목을 추가하면 비중이 표시됩니다.</div>';
     if (highlightedEtfIdx >= 0 && etfs[highlightedEtfIdx]) {
-      document.getElementById('donutCenterLabel').textContent = etfs[highlightedEtfIdx].ticker;
+      document.getElementById('donutCenterLabel').textContent = etfs[highlightedEtfIdx].ticker || '비중';
       document.getElementById('donutCenterVal').textContent = (etfs[highlightedEtfIdx].weight * 100).toFixed(1) + '%';
     } else {
       document.getElementById('donutCenterLabel').textContent = '보유 종목';
       document.getElementById('donutCenterVal').textContent = etfs.length + '종';
     }
 
+    if (!etfs.length) {
+      document.getElementById('etfCardList').innerHTML = '<div class="empty-state">보유 중인 종목이 없습니다. 상단 [+ 종목 추가]로 내 포트폴리오를 채워 보세요.</div>';
+      return;
+    }
+
     document.getElementById('etfCardList').innerHTML = etfs.map(function (etf, i) {
       const cls = etf.profitLoss >= 0 ? 'pos' : 'neg';
       const wPct = (etf.weight * 100).toFixed(1);
       const col = DONUT_COLORS[i % DONUT_COLORS.length];
+      const holdId = esc(String(etf.id || ('etf_' + (i + 1))));
       return '<div class="etf-row ' + (highlightedEtfIdx === i ? 'highlighted' : '') + '" data-etf-idx="' + i + '">' +
         '<div class="etf-row-left">' +
           '<div class="etf-name"><span class="legend-dot" style="background:' + col + ';"></span>' + esc(etf.name) + '</div>' +
-          '<div class="etf-sub num">' + esc(etf.ticker) + ' · ' + etf.qty.toLocaleString('ko-KR') + '주 · 비중 ' + wPct + '%</div>' +
+          '<div class="etf-sub num">' + (etf.ticker ? esc(etf.ticker) + ' · ' : '') + etf.qty.toLocaleString('ko-KR') + '주 · 비중 ' + wPct + '%</div>' +
           '<div class="etf-prices num">현재 ' + fmtWon(etf.currentPrice) + ' · 평단 ' + fmtWon(etf.avgPrice) + '</div>' +
         '</div>' +
         '<div class="etf-row-right num">' +
           '<div class="etf-eval">' + fmtWon(etf.evalAmount) + '</div>' +
           '<div class="etf-pnl ' + cls + '">' + fmtSignedWon(etf.profitLoss) + ' (' + fmtPct(etf.returnRate) + ')</div>' +
-          '<div class="etf-buy">매입 ' + fmtWon(etf.buyAmount) + '</div>' +
+          '<div class="etf-buy">매입 ' + fmtWon(etf.buyAmount) + (editable ? ' <button type="button" class="etf-edit-btn" data-edit-holding="' + holdId + '">수정</button>' : '') + '</div>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -835,6 +959,9 @@
     const monthKey = data.expenses.monthSummary.month;
     const checks = getPaydayChecks(monthKey);
     const cd = data.paydayCountdown || { shortLabel: '-', daysLeft: 0 };
+    const editable = isEditableCustomMode();
+    const addAccBtn = document.getElementById('openAddAccountBtn');
+    if (addAccBtn) addAccBtn.style.display = editable ? 'inline-block' : 'none';
 
     document.getElementById('paydayTitle').textContent = data.payday.title;
     document.getElementById('paydayTabDday').textContent = cd.daysLeft === 0 ? '오늘 월급날' : '월급 ' + cd.shortLabel + ' · D-' + cd.daysLeft;
@@ -847,7 +974,7 @@
       return '<div class="pay-row ' + (isCk ? 'checked' : '') + '">' + (isSum ? '<div style="flex:1;min-width:0;"><div class="pay-label accent">' + esc(it.label) + '</div>' + (it.note ? '<div class="pay-note">' + esc(it.note) + '</div>' : '') + '</div>' : '<label class="pay-check-wrap"><input type="checkbox" data-pay-idx="' + idx + '" ' + (isCk ? 'checked' : '') + '><div><div class="pay-label">' + esc(it.label) + '</div>' + (it.note ? '<div class="pay-note">' + esc(it.note) + '</div>' : '') + '</div></label>') + '<div class="pay-amt num">' + fmtWon(it.amount) + '<span class="pay-ratio">' + (it.ratio * 100).toFixed(1) + '%</span></div></div>';
     }).join('');
 
-    document.getElementById('paydayChecklistMeta').textContent = checkable ? monthKey.replace('-', '.') + ' 이체 완료 ' + checked + ' / ' + checkable + '건' : '시트 연동 분배 계획';
+    document.getElementById('paydayChecklistMeta').textContent = checkable ? monthKey.replace('-', '.') + ' 이체 완료 ' + checked + ' / ' + checkable + '건' : '분배 계획';
 
     document.getElementById('normalTitle').textContent = data.payday.normalTitle;
     document.getElementById('normalSavingsList').innerHTML = (data.payday.normalSavings || []).map(function (it) {
@@ -862,10 +989,12 @@
       return '<div class="acc-row" data-open-isa="1"><div style="flex:1;min-width:0;"><div class="tx-title">ISA 투자 계좌</div><div class="pay-note num">보유 ' + cnt + '종 · <span class="' + pCls + '">' + fmtPct(s.totalReturnRate) + '</span> · 탭하여 포트폴리오</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num">' + fmtWon(s.totalEval) + '</div><span class="acc-chevron" aria-hidden="true">›</span></div></div>';
     })() : '';
 
-    document.getElementById('accountEditList').innerHTML = isaRowHtml + (data.accounts || []).map(function (acc) {
+    const accRowsHtml = (data.accounts || []).map(function (acc) {
       const cls = acc.isDebt ? 'neg' : (acc.isCma ? 'pos' : '');
-      return '<div class="acc-row" data-acc-row="' + acc.rowIndex + '"><div style="flex:1;min-width:0;"><div class="tx-title">' + esc(acc.name) + '</div><div class="pay-note">' + esc(acc.note || '계좌') + '</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num ' + cls + '">' + fmtWon(acc.amount) + '</div><span class="acc-chevron" aria-hidden="true">›</span></div></div>';
+      return '<div class="acc-row" data-acc-row="' + esc(String(acc.rowIndex)) + '"><div style="flex:1;min-width:0;"><div class="tx-title">' + esc(acc.name) + '</div><div class="pay-note">' + esc(acc.note || '계좌') + '</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num ' + cls + '">' + fmtWon(acc.amount) + '</div><span class="acc-chevron" aria-hidden="true">›</span></div></div>';
     }).join('');
+
+    document.getElementById('accountEditList').innerHTML = isaRowHtml + (accRowsHtml || '<div class="empty-state">등록된 계좌가 없습니다. 상단 [+ 계좌 추가]로 계좌를 만들어 보세요.</div>');
   }
 
   /* ---------------- Quick Entry & NL Parser ---------------- */
@@ -930,7 +1059,7 @@
   }
 
   function openEditEntryModal(rowIndex) {
-    const entry = getAllLoadedExpenses().find(function (it) { return it.rowIndex === rowIndex; });
+    const entry = getAllLoadedExpenses().find(function (it) { return String(it.rowIndex) === String(rowIndex); });
     if (!entry) return;
     document.getElementById('entrySheetTitle').textContent = '기록 수정';
     document.getElementById('entryRowIndex').value = String(entry.rowIndex);
@@ -985,10 +1114,10 @@
     if (appData && appData.expenses && Array.isArray(appData.expenses.items)) {
       const rt = JoonParser.detectCategoryAndType(category, payment).recordType;
       if (isEdit) {
-        const t = appData.expenses.items.find(function (it) { return it.rowIndex === Number(rowIdxVal); });
+        const t = appData.expenses.items.find(function (it) { return String(it.rowIndex) === String(rowIdxVal); });
         if (t) Object.assign(t, { date: dateStr, month: dateStr.slice(0, 7), category: category, item: item, amount: amount, memo: memo || '-', paymentMethod: payment, recordType: rt, isIncome: rt === 'income', isSaving: rt === 'saving' });
       } else {
-        appData.expenses.items.unshift({ rowIndex: -Date.now(), date: dateStr, month: dateStr.slice(0, 7), category: category, item: item, amount: amount, memo: memo || '-', paymentMethod: payment, recordType: rt, isIncome: rt === 'income', isSaving: rt === 'saving' });
+        appData.expenses.items.unshift({ rowIndex: 'tmp_' + Date.now(), date: dateStr, month: dateStr.slice(0, 7), category: category, item: item, amount: amount, memo: memo || '-', paymentMethod: payment, recordType: rt, isIncome: rt === 'income', isSaving: rt === 'saving' });
         selectedMonth = dateStr.slice(0, 7);
       }
       renderAll(appData);
@@ -996,8 +1125,8 @@
 
     setSyncState('syncing', isEdit ? '수정 중' : '저장 중');
     const req = isEdit
-      ? JoonAPI.invoke('updateExpense', [Number(rowIdxVal), dateStr, category, item, amount, memo, payment])
-      : JoonAPI.invoke('addExpense', [dateStr, category, item, amount, memo, payment, syncAcc ? Number(syncAcc) : null]);
+      ? JoonAPI.invoke('updateExpense', [coerceRowId(rowIdxVal), dateStr, category, item, amount, memo, payment])
+      : JoonAPI.invoke('addExpense', [dateStr, category, item, amount, memo, payment, syncAcc ? coerceRowId(syncAcc) : null]);
 
     req.then(function (data) {
       appData = data;
@@ -1007,7 +1136,7 @@
       selectedMonth = dateStr.slice(0, 7);
       saveLocalCache(data);
       renderAll(data);
-      setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', JoonAPI.getTransportMode() === 'demo' ? '체험 모드' : '시트 ' + (data.updatedAt || '').slice(11, 16));
+      setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
       showToast(isEdit ? '기록이 수정되었습니다.' : (syncAcc ? '기록과 계좌 잔액이 함께 저장되었습니다.' : '기록이 저장되었습니다.'));
     }).catch(function (err) {
       if (snapshot) { appData = snapshot; renderAll(snapshot); }
@@ -1017,16 +1146,16 @@
   }
 
   function requestDeleteExpense(rowIndex) {
-    const entry = getAllLoadedExpenses().find(function (it) { return it.rowIndex === rowIndex; });
+    const entry = getAllLoadedExpenses().find(function (it) { return String(it.rowIndex) === String(rowIndex); });
     const label = entry ? '"' + entry.item + '" (' + fmtWon(entry.amount) + ')' : '선택한 항목';
-    openConfirm('기록 삭제', label + ' 항목을 삭제할까요? (시트 요약 수식은 안전하게 유지됩니다)', '삭제', function () {
+    openConfirm('기록 삭제', label + ' 항목을 삭제할까요?', '삭제', function () {
       closeModal('entryModal');
       setSyncState('syncing', '삭제 중');
-      JoonAPI.invoke('deleteExpense', [rowIndex]).then(function (data) {
+      JoonAPI.invoke('deleteExpense', [coerceRowId(rowIndex)]).then(function (data) {
         appData = data;
         saveLocalCache(data);
         renderAll(data);
-        setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', JoonAPI.getTransportMode() === 'demo' ? '체험 모드' : '시트 ' + (data.updatedAt || '').slice(11, 16));
+        setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
         showToast('항목이 삭제되었습니다.');
       }).catch(function (err) {
         setSyncState('error', '삭제 실패');
@@ -1054,25 +1183,118 @@
     document.getElementById('smsSaveAllBtn').textContent = checkedItems.length + '건 한 번에 저장';
 
     const cats = ['변동 생활비', '고정비(현대카드 4318)', '고정비(삼성카드 3278)', '고정비(자동이체)', '비상금/저축', '부채 상환', '소득'];
-    const pays = ['체크/생활비', '현대카드 4318', '삼성카드 3278', '우리은행 K-패스', '계좌이체', '현금'];
+    const pays = getDynamicPaymentMethods(appData);
 
     document.getElementById('smsReviewList').innerHTML = smsDraftItems.map(function (it, i) {
       const warnHtml = it.warning ? '<span class="sms-warn-tag ' + (it.warningType === 'dup' ? 'dup' : '') + '">' + esc(it.warning) + '</span>' : '';
-      return '<div class="sms-item-card ' + (it.checked ? '' : 'unchecked') + '" data-sms-idx="' + i + '"><div class="sms-item-top"><input type="checkbox" class="sms-chk" ' + (it.checked ? 'checked' : '') + '><span class="num" style="font-size:12px;font-weight:700;color:var(--ink-sub);">' + esc(it.date) + '</span>' + warnHtml + '</div><div class="sms-edit-grid"><input type="text" class="sms-item-name" value="' + esc(it.item) + '" placeholder="항목명"><input type="number" class="sms-item-amt num" value="' + it.amount + '" placeholder="금액"><select class="sms-item-cat">' + cats.map(function (c) { return '<option value="' + c + '" ' + (it.category === c ? 'selected' : '') + '>' + c + '</option>'; }).join('') + '</select><select class="sms-item-pay">' + pays.map(function (p) { return '<option value="' + p + '" ' + (it.paymentMethod === p ? 'selected' : '') + '>' + p + '</option>'; }).join('') + '</select></div></div>';
+      const payOpts = pays.indexOf(it.paymentMethod) === -1 && it.paymentMethod ? pays.concat([it.paymentMethod]) : pays;
+      return '<div class="sms-item-card ' + (it.checked ? '' : 'unchecked') + '" data-sms-idx="' + i + '"><div class="sms-item-top"><input type="checkbox" class="sms-chk" ' + (it.checked ? 'checked' : '') + '><span class="num" style="font-size:12px;font-weight:700;color:var(--ink-sub);">' + esc(it.date) + '</span>' + warnHtml + '</div><div class="sms-edit-grid"><input type="text" class="sms-item-name" value="' + esc(it.item) + '" placeholder="항목명"><input type="number" class="sms-item-amt num" value="' + it.amount + '" placeholder="금액"><select class="sms-item-cat">' + cats.map(function (c) { return '<option value="' + esc(c) + '" ' + (it.category === c ? 'selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select><select class="sms-item-pay">' + payOpts.map(function (p) { return '<option value="' + esc(p) + '" ' + (it.paymentMethod === p ? 'selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></div></div>';
     }).join('');
   }
 
-  /* ---------------- Account, Settings & Connect Modals ---------------- */
+  /* ---------------- Account, Holding, Onboarding, Settings & Connect Modals ---------------- */
+
+  function openAccountCreateModal() {
+    document.getElementById('accountSheetTitle').textContent = '새 계좌 추가';
+    document.getElementById('accountSheetSub').textContent = '예금·CMA·생활비 통장이나 부채 계좌를 추가할 수 있어요.';
+    document.getElementById('editAccRow').value = '';
+    document.getElementById('accountMetaGroup').style.display = 'block';
+    document.getElementById('editAccName').value = '';
+    document.getElementById('editAccType').value = 'cash';
+    document.getElementById('editAccNote').value = '';
+    document.getElementById('editAccAmount').value = '0';
+    document.getElementById('accountDeleteBtn').style.display = 'none';
+    openModal('accountModal');
+  }
 
   function openAccountEditModal(rowIndex) {
     if (!appData) return;
-    const acc = (appData.accounts || []).find(function (a) { return a.rowIndex === rowIndex; });
+    const acc = (appData.accounts || []).find(function (a) { return String(a.rowIndex) === String(rowIndex); });
     if (!acc) return;
-    document.getElementById('accountSheetTitle').textContent = acc.name;
-    document.getElementById('accountSheetSub').textContent = (acc.note || '기타 계좌') + ' · 시트 C' + acc.rowIndex;
+    const editable = isEditableCustomMode();
+    document.getElementById('accountSheetTitle').textContent = editable ? '계좌 수정' : acc.name;
+    document.getElementById('accountSheetSub').textContent = editable
+      ? (acc.note || '계좌 이름, 유형, 잔액을 자유롭게 수정하세요.')
+      : ((acc.note || '기타 계좌') + ' · 시트 C' + acc.rowIndex);
     document.getElementById('editAccRow').value = String(acc.rowIndex);
     document.getElementById('editAccAmount').value = Math.round(Math.abs(acc.amount)).toLocaleString('ko-KR');
+    document.getElementById('accountMetaGroup').style.display = editable ? 'block' : 'none';
+    document.getElementById('accountDeleteBtn').style.display = editable ? 'block' : 'none';
+    if (editable) {
+      document.getElementById('editAccName').value = acc.name || '';
+      const inferredType = acc.accountType || (acc.isDebt ? 'debt' : (acc.isCma ? 'cma' : 'cash'));
+      document.getElementById('editAccType').value = inferredType;
+      document.getElementById('editAccNote').value = acc.note || '';
+    }
     openModal('accountModal');
+  }
+
+  function openHoldingModal(holdingId) {
+    const etfs = (appData && appData.isa && appData.isa.etfs) ? appData.isa.etfs : [];
+    const found = holdingId ? etfs.find(function (x) { return String(x.id) === String(holdingId); }) : null;
+    document.getElementById('holdingSheetTitle').textContent = found ? '종목 수정' : '종목 추가';
+    document.getElementById('editHoldingId').value = found ? String(found.id) : '';
+    document.getElementById('editHoldingName').value = found ? (found.name || '') : '';
+    document.getElementById('editHoldingTicker').value = found ? (found.ticker || '') : '';
+    document.getElementById('editHoldingQty').value = found ? String(found.qty || 0) : '';
+    document.getElementById('editHoldingAvg').value = found ? Math.round(Number(found.avgPrice || 0)).toLocaleString('ko-KR') : '';
+    document.getElementById('editHoldingCur').value = found ? Math.round(Number(found.currentPrice || 0)).toLocaleString('ko-KR') : '';
+    document.getElementById('holdingDeleteBtn').style.display = found ? 'block' : 'none';
+    openModal('holdingModal');
+  }
+
+  function openOnboardingModal() {
+    const s = (appData && appData.settings) ? appData.settings : {};
+    const wk = Number(s.weeklyDebitLimit || 150000);
+    document.getElementById('onbWeeklyLimit').value = Math.round(wk).toLocaleString('ko-KR');
+    document.querySelectorAll('#onbWeeklyChips .s-quick-chip').forEach(function (b) {
+      b.classList.toggle('active', Number(b.getAttribute('data-onb-val')) === wk);
+    });
+    document.getElementById('onbPaydayDay').value = s.paydayDay || 25;
+    const firstCard = (Array.isArray(s.cards) && s.cards[0]) ? s.cards[0].name : '주력 신용카드';
+    document.getElementById('onbCardName').value = firstCard;
+    openModal('onboardingModal');
+  }
+
+  function startGoogleSignIn(triggerBtn) {
+    if (!window.PebblFirebase) {
+      showToast('클라우드 인증 모듈이 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요.', true);
+      return;
+    }
+    const fallbackBox = document.getElementById('popupFallbackBox');
+    const fallbackLink = document.getElementById('popupFallbackLink');
+    if (fallbackBox) fallbackBox.classList.remove('show');
+
+    const prevText = triggerBtn ? triggerBtn.textContent : '';
+    if (triggerBtn) triggerBtn.disabled = true;
+
+    window.PebblFirebase.signInWithGoogle().then(function (user) {
+      if (!user) return;
+      JoonAPI.setPreferredMode('firebase');
+      closeModal('connectModal');
+      refreshCloudAccountUI();
+      showToast((user.displayName || 'Google') + ' 계정으로 로그인되었습니다.');
+      loadData(true);
+    }).catch(function (err) {
+      const code = err && err.code ? err.code : '';
+      if (code === 'auth/popup-blocked' || code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request' || code === 'auth/operation-not-supported-in-this-environment') {
+        if (fallbackLink) {
+          const u = new URL(window.location.href);
+          if (u.hostname === '127.0.0.1') u.hostname = 'localhost';
+          fallbackLink.href = u.toString();
+        }
+        if (fallbackBox) fallbackBox.classList.add('show');
+        openConnectModal();
+        showToast('팝업이 차단되었거나 닫혔습니다. 새 브라우저 창 링크로 로그인해 주세요.', true);
+      } else {
+        showToast('Google 로그인 실패: ' + (err && err.message ? err.message : err), true);
+      }
+    }).finally(function () {
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        if (prevText && triggerBtn.id === 'bannerGoogleLoginBtn') triggerBtn.textContent = prevText;
+      }
+    });
   }
 
   const SETTINGS_PAGE_TITLES = {
@@ -1108,8 +1330,26 @@
     '</div>';
   }
 
+  function buildCustomCardRowHtml(card) {
+    const c = card || {};
+    const cid = c.id || ('card_' + Date.now() + '_' + Math.floor(Math.random() * 1000));
+    const targetVal = c.target ? Math.round(Number(c.target)).toLocaleString('ko-KR') : '300,000';
+    return '<div class="custom-card-item" data-card-id="' + esc(cid) + '">' +
+      '<div class="s-dyn-top">' +
+        '<input type="text" class="s-dyn-name cc-name" placeholder="카드명 (예: 현대카드, 토스뱅크)" value="' + esc(c.name || '') + '">' +
+        '<span class="s-dyn-amt-wrap"><input type="text" inputmode="numeric" class="s-dyn-amt num cc-target" data-comma="1" placeholder="300,000" value="' + targetVal + '"><span class="s-unit">원</span></span>' +
+        '<button type="button" class="s-dyn-del" data-remove-row="1" aria-label="카드 삭제">×</button>' +
+      '</div>' +
+      '<div class="s-dyn-sub-row">' +
+        '<span class="s-dyn-sub-tag">메모</span>' +
+        '<input type="text" class="s-dyn-kw cc-note" placeholder="안내 문구 (예: 실적 30만 · 매월 12일 결제)" value="' + esc(c.note || '') + '">' +
+      '</div>' +
+    '</div>';
+  }
+
   function buildPresetRowHtml(p) {
-    const pays = ['체크/생활비', '현대카드 4318', '삼성카드 3278', '우리은행 K-패스', '계좌이체', '현금'];
+    const pays = getDynamicPaymentMethods(appData);
+    const payOpts = (p.paymentMethod && pays.indexOf(p.paymentMethod) === -1) ? pays.concat([p.paymentMethod]) : pays;
     const amtVal = p.amount ? Math.round(Number(p.amount)).toLocaleString('ko-KR') : '';
     return '<div class="s-dyn-row">' +
       '<div class="s-dyn-top">' +
@@ -1119,7 +1359,7 @@
       '</div>' +
       '<div class="s-dyn-sub-row">' +
         '<span class="s-dyn-sub-tag">결제수단</span>' +
-        '<select class="s-dyn-select pr-pay">' + pays.map(function (pm) { return '<option value="' + pm + '" ' + (p.paymentMethod === pm ? 'selected' : '') + '>' + pm + '</option>'; }).join('') + '</select>' +
+        '<select class="s-dyn-select pr-pay">' + payOpts.map(function (pm) { return '<option value="' + esc(pm) + '" ' + (p.paymentMethod === pm ? 'selected' : '') + '>' + esc(pm) + '</option>'; }).join('') + '</select>' +
       '</div>' +
     '</div>';
   }
@@ -1138,6 +1378,7 @@
     const rev = parseDigits(document.getElementById('setRevThresh').value) || 2000000;
     const ct = parseDigits(document.getElementById('setCardTarget').value) || 300000;
     const autoCnt = document.querySelectorAll('#hyundaiAutoEditor .s-dyn-row, #samsungAutoEditor .s-dyn-row').length;
+    const customCardCnt = document.querySelectorAll('#customCardsEditor .custom-card-item').length;
     const presetCnt = document.querySelectorAll('#presetEditor .s-dyn-row').length;
 
     const elBudget = document.getElementById('sMenuValBudget');
@@ -1145,7 +1386,11 @@
     const elGoals = document.getElementById('sMenuValGoals');
     if (elGoals) elGoals.textContent = 'CMA ' + formatShortMan(cma) + ' · ' + formatShortMan(rev);
     const elCards = document.getElementById('sMenuValCards');
-    if (elCards) elCards.textContent = formatShortMan(ct) + ' · ' + autoCnt + '건';
+    if (elCards) {
+      elCards.textContent = isEditableCustomMode()
+        ? (customCardCnt + '장 · ' + formatShortMan(ct))
+        : (formatShortMan(ct) + ' · ' + autoCnt + '건');
+    }
     const elPresets = document.getElementById('sMenuValPresets');
     if (elPresets) elPresets.textContent = presetCnt + '개';
 
@@ -1155,10 +1400,7 @@
       const preset = PebblCharacter.PRESETS.find(function (p) { return p.id === cfg.preset; });
       elChar.textContent = preset ? preset.name : '피블 3D';
     }
-    const elSync = document.getElementById('sMenuValSync');
-    if (elSync) {
-      elSync.textContent = JoonAPI.getTransportMode() === 'demo' ? '체험 모드' : '연결됨';
-    }
+    refreshCloudAccountUI();
   }
 
   function showSettingsPage(pageId) {
@@ -1191,6 +1433,24 @@
     document.getElementById('hyundaiAutoEditor').innerHTML = (s.hyundaiAutopay || []).map(buildAutopayRowHtml).join('');
     document.getElementById('samsungAutoEditor').innerHTML = (s.samsungAutopay || []).map(buildAutopayRowHtml).join('');
     document.getElementById('presetEditor').innerHTML = (s.quickPresets || []).map(buildPresetRowHtml).join('');
+
+    const editable = isEditableCustomMode();
+    const customCardsSection = document.getElementById('customCardsSection');
+    const legacyCardTabsWrap = document.getElementById('legacyCardTabsWrap');
+    if (customCardsSection && legacyCardTabsWrap) {
+      customCardsSection.style.display = editable ? 'block' : 'none';
+      legacyCardTabsWrap.style.display = editable ? 'none' : 'block';
+      if (editable) {
+        const cardsArr = Array.isArray(s.cards) ? s.cards : [
+          { id: 'hyundai', name: '현대카드 4318', target: s.cardTarget || 300000, note: s.hyundaiNote || '', autopay: s.hyundaiAutopay || [] },
+          { id: 'samsung', name: '삼성카드 3278', target: s.cardTarget || 300000, note: s.samsungNote || '', autopay: s.samsungAutopay || [] }
+        ];
+        document.getElementById('customCardsEditor').innerHTML = cardsArr.length
+          ? cardsArr.map(buildCustomCardRowHtml).join('')
+          : '<div class="s-empty-note">등록된 카드가 없습니다. [+ 카드 추가]를 눌러보세요.</div>';
+      }
+    }
+
     showSettingsPage('menu');
     openModal('settingsModal');
   }
@@ -1200,6 +1460,15 @@
     document.getElementById('connectUrlInput').value = cfg.url || '';
     document.getElementById('connectPinInput').value = cfg.pin || '';
     document.getElementById('shareLinkWrap').style.display = cfg.url ? 'block' : 'none';
+    const sheetDetails = document.getElementById('sheetConnectDetails');
+    if (sheetDetails && JoonAPI.getTransportMode() === 'gas_api') sheetDetails.open = true;
+    const fallbackLink = document.getElementById('popupFallbackLink');
+    if (fallbackLink) {
+      const u = new URL(window.location.href);
+      if (u.hostname === '127.0.0.1') u.hostname = 'localhost';
+      fallbackLink.href = u.toString();
+    }
+    refreshCloudAccountUI();
     openModal('connectModal');
   }
 
@@ -1279,6 +1548,10 @@
     document.getElementById('openSettingsBtn').addEventListener('click', openSettingsModal);
     document.getElementById('syncChip').addEventListener('click', openConnectModal);
     document.getElementById('openConnectBannerBtn').addEventListener('click', openConnectModal);
+    const bannerGoogleBtn = document.getElementById('bannerGoogleLoginBtn');
+    if (bannerGoogleBtn) {
+      bannerGoogleBtn.addEventListener('click', function () { startGoogleSignIn(bannerGoogleBtn); });
+    }
 
     const openCharBtn = document.getElementById('openCharacterModalBtn');
     if (openCharBtn) openCharBtn.addEventListener('click', openCharacterModal);
@@ -1405,12 +1678,12 @@
       showToast(selectedMonth + ' CSV 파일을 다운로드했습니다.');
     });
 
-    // Ledger & Calendar list edit/delete delegation
+    // Ledger & Calendar list edit/delete delegation (string-safe for Firestore & Sheet IDs)
     function handleTxListClick(e) {
       const del = e.target.closest('[data-del-row]');
-      if (del) { e.stopPropagation(); requestDeleteExpense(Number(del.getAttribute('data-del-row'))); return; }
+      if (del) { e.stopPropagation(); requestDeleteExpense(del.getAttribute('data-del-row')); return; }
       const row = e.target.closest('[data-edit-row]');
-      if (row) openEditEntryModal(Number(row.getAttribute('data-edit-row')));
+      if (row) openEditEntryModal(row.getAttribute('data-edit-row'));
     }
     document.getElementById('ledgerList').addEventListener('click', handleTxListClick);
     document.getElementById('calSelectedDayList').addEventListener('click', handleTxListClick);
@@ -1454,7 +1727,7 @@
         setSyncState('syncing', '고정지출 삭제 중');
         JoonAPI.invoke('saveSettings', [nextSettings]).then(function (data) {
           appData = data; saveLocalCache(data); renderAll(data);
-          setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', '저장 완료');
+          setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
           showToast('고정지출 항목이 삭제되었습니다.');
         }).catch(function (err) { setSyncState('error', '삭제 실패'); showToast(err.message || '삭제 실패', true); });
       });
@@ -1510,7 +1783,7 @@
       setSyncState('syncing', '고정지출 수정 중');
       JoonAPI.invoke('saveSettings', [nextSettings]).then(function (data) {
         appData = data; saveLocalCache(data); renderAll(data);
-        setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', '저장 완료');
+        setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
         showToast('고정지출이 수정되었습니다.');
       }).catch(function (err) { setSyncState('error', '수정 실패'); showToast(err.message || '수정 실패', true); });
     });
@@ -1540,7 +1813,7 @@
         appData = data; saveLocalCache(data); renderAll(data);
         document.getElementById('fixName').value = '';
         document.getElementById('fixAmount').value = '';
-        setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', '저장 완료');
+        setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
         showToast('고정지출이 등록되었습니다.');
       }).catch(function (err) { showToast(err.message || '저장 실패', true); });
     });
@@ -1622,8 +1895,8 @@
         appData = data;
         saveLocalCache(data);
         renderAll(data);
-        setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', JoonAPI.getTransportMode() === 'demo' ? '체험 모드' : '시트 ' + (data.updatedAt || '').slice(11, 16));
-        showToast(selected.length + '건이 시트에 한 번에 저장되었습니다.');
+        setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
+        showToast(selected.length + '건이 한 번에 저장되었습니다.');
       }).catch(function (err) {
         setSyncState('error', '일괄 저장 실패');
         showToast('저장 실패: ' + (err.message || err), true);
@@ -1639,8 +1912,8 @@
     document.getElementById('entryCategory').addEventListener('change', function (e) {
       const val = e.target.value;
       const pay = document.getElementById('entryPayment');
-      if (val.indexOf('현대') !== -1) pay.value = '현대카드 4318';
-      else if (val.indexOf('삼성') !== -1) pay.value = '삼성카드 3278';
+      if (val.indexOf('현대') !== -1) { ensureSelectOption(pay, '현대카드 4318'); pay.value = '현대카드 4318'; }
+      else if (val.indexOf('삼성') !== -1) { ensureSelectOption(pay, '삼성카드 3278'); pay.value = '삼성카드 3278'; }
       else if (val.indexOf('자동이체') !== -1 || val === '비상금/저축' || val === '부채 상환' || val === '소득') pay.value = '계좌이체';
     });
 
@@ -1670,12 +1943,18 @@
     });
     document.getElementById('entryForm').addEventListener('submit', handleEntrySubmit);
     document.getElementById('entryDeleteBtn').addEventListener('click', function () {
-      const r = Number(document.getElementById('entryRowIndex').value);
+      const r = document.getElementById('entryRowIndex').value;
       if (r) requestDeleteExpense(r);
     });
 
-    // ISA Donut, Payday Checklist, Account Modal
+    // ISA Donut, Holdings CRUD, Payday Checklist, Account Modal
     function handleEtfSelect(e) {
+      const editBtn = e.target.closest('[data-edit-holding]');
+      if (editBtn) {
+        e.stopPropagation();
+        openHoldingModal(editBtn.getAttribute('data-edit-holding'));
+        return;
+      }
       const t = e.target.closest('[data-etf-idx]');
       if (!t || !appData) return;
       const idx = Number(t.getAttribute('data-etf-idx'));
@@ -1685,6 +1964,58 @@
     document.getElementById('isaDonutSvg').addEventListener('click', handleEtfSelect);
     document.getElementById('isaDonutLegend').addEventListener('click', handleEtfSelect);
     document.getElementById('etfCardList').addEventListener('click', handleEtfSelect);
+
+    const openAddHoldingBtn = document.getElementById('openAddHoldingBtn');
+    if (openAddHoldingBtn) {
+      openAddHoldingBtn.addEventListener('click', function () { openHoldingModal(null); });
+    }
+    const holdAvgEl = document.getElementById('editHoldingAvg');
+    const holdCurEl = document.getElementById('editHoldingCur');
+    if (holdAvgEl) holdAvgEl.addEventListener('input', function () { formatCommaInput(holdAvgEl); });
+    if (holdCurEl) holdCurEl.addEventListener('input', function () { formatCommaInput(holdCurEl); });
+
+    const holdingForm = document.getElementById('holdingForm');
+    if (holdingForm) {
+      holdingForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const id = document.getElementById('editHoldingId').value;
+        const name = document.getElementById('editHoldingName').value.trim();
+        const ticker = document.getElementById('editHoldingTicker').value.trim();
+        const qty = Number(document.getElementById('editHoldingQty').value || 0);
+        const avgPrice = parseDigits(document.getElementById('editHoldingAvg').value);
+        const currentPrice = parseDigits(document.getElementById('editHoldingCur').value) || avgPrice;
+        if (!name || qty < 0) {
+          showToast('종목명을 입력해 주세요.', true);
+          return;
+        }
+        closeModal('holdingModal');
+        setSyncState('syncing', '종목 저장 중');
+        JoonAPI.invoke('saveHolding', [{ id: id || undefined, name: name, ticker: ticker, qty: qty, avgPrice: avgPrice, currentPrice: currentPrice }]).then(function (data) {
+          appData = data; saveLocalCache(data); renderAll(data);
+          setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
+          showToast(id ? '종목 정보가 수정되었습니다.' : '새 종목이 포트폴리오에 추가되었습니다.');
+        }).catch(function (err) { setSyncState('error', '저장 실패'); showToast(err.message || '종목 저장 실패', true); });
+      });
+    }
+
+    const holdingDelBtn = document.getElementById('holdingDeleteBtn');
+    if (holdingDelBtn) {
+      holdingDelBtn.addEventListener('click', function () {
+        const id = document.getElementById('editHoldingId').value;
+        const nm = document.getElementById('editHoldingName').value.trim() || '이 종목';
+        if (!id) return;
+        openConfirm('종목 삭제', '"' + nm + '" 종목을 포트폴리오에서 삭제할까요?', '삭제', function () {
+          closeModal('holdingModal');
+          setSyncState('syncing', '종목 삭제 중');
+          JoonAPI.invoke('deleteHolding', [id]).then(function (data) {
+            highlightedEtfIdx = -1;
+            appData = data; saveLocalCache(data); renderAll(data);
+            setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
+            showToast('종목이 삭제되었습니다.');
+          }).catch(function (err) { setSyncState('error', '삭제 실패'); showToast(err.message || '종목 삭제 실패', true); });
+        });
+      });
+    }
 
     document.getElementById('paydayList').addEventListener('change', function (e) {
       const cb = e.target.closest('[data-pay-idx]');
@@ -1696,13 +2027,18 @@
       renderAssetsTab(appData);
     });
 
+    const openAddAccountBtn = document.getElementById('openAddAccountBtn');
+    if (openAddAccountBtn) {
+      openAddAccountBtn.addEventListener('click', openAccountCreateModal);
+    }
+
     document.getElementById('accountEditList').addEventListener('click', function (e) {
       if (e.target.closest('[data-open-isa]')) {
         switchTab('isa');
         return;
       }
       const r = e.target.closest('[data-acc-row]');
-      if (r) openAccountEditModal(Number(r.getAttribute('data-acc-row')));
+      if (r) openAccountEditModal(r.getAttribute('data-acc-row'));
     });
 
     const accAmt = document.getElementById('editAccAmount');
@@ -1713,16 +2049,48 @@
     });
     document.getElementById('accountEditForm').addEventListener('submit', function (e) {
       e.preventDefault();
-      const row = Number(document.getElementById('editAccRow').value);
+      const rowVal = document.getElementById('editAccRow').value;
       const val = parseDigits(accAmt.value);
+      if (isEditableCustomMode()) {
+        const name = document.getElementById('editAccName').value.trim();
+        const accountType = document.getElementById('editAccType').value;
+        const note = document.getElementById('editAccNote').value.trim();
+        if (!name) { showToast('계좌명을 입력해 주세요.', true); return; }
+        closeModal('accountModal');
+        setSyncState('syncing', '계좌 저장 중');
+        JoonAPI.invoke('saveAccount', [{ id: rowVal || undefined, name: name, accountType: accountType, note: note, amount: val }]).then(function (data) {
+          appData = data; saveLocalCache(data); renderAll(data);
+          setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
+          showToast(rowVal ? '계좌 정보가 수정되었습니다.' : '새 계좌가 추가되었습니다.');
+        }).catch(function (err) { setSyncState('error', '저장 실패'); showToast(err.message || '계좌 저장 실패', true); });
+        return;
+      }
       closeModal('accountModal');
       setSyncState('syncing', '잔액 수정 중');
-      JoonAPI.invoke('updateAccountBalance', [row, val]).then(function (data) {
+      JoonAPI.invoke('updateAccountBalance', [coerceRowId(rowVal), val]).then(function (data) {
         appData = data; saveLocalCache(data); renderAll(data);
-        setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', '반영 완료');
+        setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
         showToast('계좌 잔액이 반영되었습니다.');
       }).catch(function (err) { setSyncState('error', '수정 실패'); showToast(err.message || '수정 실패', true); });
     });
+
+    const accDeleteBtn = document.getElementById('accountDeleteBtn');
+    if (accDeleteBtn) {
+      accDeleteBtn.addEventListener('click', function () {
+        const rowVal = document.getElementById('editAccRow').value;
+        const nm = document.getElementById('editAccName').value.trim() || '이 계좌';
+        if (!rowVal) return;
+        openConfirm('계좌 삭제', '"' + nm + '" 계좌를 삭제할까요?', '삭제', function () {
+          closeModal('accountModal');
+          setSyncState('syncing', '계좌 삭제 중');
+          JoonAPI.invoke('deleteAccount', [coerceRowId(rowVal)]).then(function (data) {
+            appData = data; saveLocalCache(data); renderAll(data);
+            setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
+            showToast('계좌가 삭제되었습니다.');
+          }).catch(function (err) { setSyncState('error', '삭제 실패'); showToast(err.message || '계좌 삭제 실패', true); });
+        });
+      });
+    }
 
     // Settings Modal (Multi-Page Editorial Hub)
     document.getElementById('settingsModal').addEventListener('click', function (e) {
@@ -1769,6 +2137,18 @@
         if (e.target.id === 'setWeeklyLimit') syncWeeklyQuickChips();
       }
     });
+    const addCustomCardBtn = document.getElementById('addCustomCardBtn');
+    if (addCustomCardBtn) {
+      addCustomCardBtn.addEventListener('click', function () {
+        const el = document.getElementById('customCardsEditor');
+        if (!el) return;
+        const emptyNote = el.querySelector('.s-empty-note');
+        if (emptyNote) emptyNote.remove();
+        el.insertAdjacentHTML('beforeend', buildCustomCardRowHtml({ target: parseDigits(document.getElementById('setCardTarget').value) || 300000 }));
+        const last = el.querySelector('.custom-card-item:last-child .cc-name');
+        if (last) last.focus();
+      });
+    }
     document.getElementById('addHyundaiAutoBtn').addEventListener('click', function () {
       const el = document.getElementById('hyundaiAutoEditor');
       el.insertAdjacentHTML('beforeend', buildAutopayRowHtml({}));
@@ -1789,7 +2169,10 @@
     });
     document.getElementById('settingsForm').addEventListener('click', function (e) {
       const d = e.target.closest('[data-remove-row]');
-      if (d) d.closest('.s-dyn-row').remove();
+      if (d) {
+        const row = d.closest('.s-dyn-row, .custom-card-item');
+        if (row) row.remove();
+      }
     });
     document.getElementById('settingsForm').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -1811,6 +2194,7 @@
       }).filter(Boolean);
 
       const pd = Math.min(31, Math.max(1, Number(document.getElementById('setPaydayDay').value || 24)));
+      const defaultCardTarget = parseDigits(document.getElementById('setCardTarget').value) || 300000;
       const payload = Object.assign({}, appData.settings, {
         weeklyDebitLimit: parseDigits(document.getElementById('setWeeklyLimit').value) || 150000,
         paydayDay: pd,
@@ -1818,23 +2202,160 @@
         cmaPlannedAdd: parseDigits(document.getElementById('setCmaAdd').value),
         revolvingAlertThreshold: parseDigits(document.getElementById('setRevThresh').value) || 2000000,
         revolvingPlannedPay: parseDigits(document.getElementById('setRevPay').value),
-        cardTarget: parseDigits(document.getElementById('setCardTarget').value) || 300000,
+        cardTarget: defaultCardTarget,
         hyundaiNote: document.getElementById('setHyundaiNote').value.trim(),
         samsungNote: document.getElementById('setSamsungNote').value.trim(),
         hyundaiAutopay: collectAuto('hyundaiAutoEditor'),
         samsungAutopay: collectAuto('samsungAutoEditor'),
         quickPresets: presets
       });
+
+      if (isEditableCustomMode()) {
+        const prevCards = Array.isArray(appData.settings && appData.settings.cards) ? appData.settings.cards : [];
+        const customCards = Array.from(document.querySelectorAll('#customCardsEditor .custom-card-item')).map(function (row) {
+          const cid = row.getAttribute('data-card-id') || ('card_' + Date.now());
+          const name = row.querySelector('.cc-name').value.trim();
+          const target = parseDigits(row.querySelector('.cc-target').value) || defaultCardTarget;
+          const note = row.querySelector('.cc-note').value.trim();
+          if (!name) return null;
+          const prev = prevCards.find(function (pc) { return pc.id === cid; });
+          return {
+            id: cid,
+            name: name.slice(0, 40),
+            target: target,
+            note: note.slice(0, 80),
+            billingDay: (prev && prev.billingDay) || '',
+            autopay: (prev && Array.isArray(prev.autopay)) ? prev.autopay : []
+          };
+        }).filter(Boolean);
+        payload.cards = customCards;
+      }
+
       closeModal('settingsModal');
       setSyncState('syncing', '설정 저장 중');
       JoonAPI.invoke('saveSettings', [payload]).then(function (data) {
         appData = data; saveLocalCache(data); renderAll(data);
-        setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', '설정 반영');
+        setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
         showToast('규칙과 예산 설정이 저장되었습니다.');
       }).catch(function (err) { setSyncState('error', '저장 실패'); showToast(err.message || '설정 저장 실패', true); });
     });
 
-    // Connect / Multi-device Share / PIN Modal
+    // Firebase Google Sign-In, Cloud Account & 30s Onboarding Controls
+    const googleSignInBtn = document.getElementById('googleSignInBtn');
+    if (googleSignInBtn) {
+      googleSignInBtn.addEventListener('click', function () { startGoogleSignIn(googleSignInBtn); });
+    }
+    const googleSignOutBtn = document.getElementById('googleSignOutBtn');
+    if (googleSignOutBtn) {
+      googleSignOutBtn.addEventListener('click', function () {
+        if (!window.PebblFirebase) return;
+        window.PebblFirebase.signOut().then(function () {
+          onboardingPromptedThisSession = false;
+          try { localStorage.removeItem(LOCAL_CACHE_KEY); } catch (err) {}
+          closeModal('connectModal');
+          refreshCloudAccountUI();
+          loadData(false);
+          showToast('Google 계정에서 로그아웃되었습니다.');
+        }).catch(function (err) {
+          showToast('로그아웃 실패: ' + (err.message || err), true);
+        });
+      });
+    }
+    const switchToCloudBtn = document.getElementById('switchToCloudModeBtn');
+    if (switchToCloudBtn) {
+      switchToCloudBtn.addEventListener('click', function () {
+        JoonAPI.setPreferredMode('firebase');
+        closeModal('connectModal');
+        refreshCloudAccountUI();
+        loadData(true);
+        showToast('Google 클라우드 동기화 모드로 전환했습니다.');
+      });
+    }
+    const reopenOnbBtn = document.getElementById('reopenOnboardingBtn');
+    if (reopenOnbBtn) {
+      reopenOnbBtn.addEventListener('click', function () {
+        closeModal('connectModal');
+        openOnboardingModal();
+      });
+    }
+
+    // 30-Second First-Login Onboarding Modal Events
+    const onbWeeklyLimitEl = document.getElementById('onbWeeklyLimit');
+    if (onbWeeklyLimitEl) {
+      onbWeeklyLimitEl.addEventListener('input', function () {
+        formatCommaInput(onbWeeklyLimitEl);
+        const cur = parseDigits(onbWeeklyLimitEl.value);
+        document.querySelectorAll('#onbWeeklyChips .s-quick-chip').forEach(function (b) {
+          b.classList.toggle('active', Number(b.getAttribute('data-onb-val')) === cur);
+        });
+      });
+    }
+    const onbWeeklyChips = document.getElementById('onbWeeklyChips');
+    if (onbWeeklyChips) {
+      onbWeeklyChips.addEventListener('click', function (e) {
+        const chip = e.target.closest('[data-onb-val]');
+        if (!chip || !onbWeeklyLimitEl) return;
+        const val = Number(chip.getAttribute('data-onb-val'));
+        onbWeeklyLimitEl.value = val.toLocaleString('ko-KR');
+        document.querySelectorAll('#onbWeeklyChips .s-quick-chip').forEach(function (b) {
+          b.classList.toggle('active', b === chip);
+        });
+      });
+    }
+    const onbAccChips = document.getElementById('onbAccountChips');
+    if (onbAccChips) {
+      onbAccChips.addEventListener('click', function (e) {
+        const chip = e.target.closest('.onb-chip');
+        if (chip) chip.classList.toggle('active');
+      });
+    }
+    const onboardingForm = document.getElementById('onboardingForm');
+    if (onboardingForm) {
+      onboardingForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const weeklyDebitLimit = parseDigits(document.getElementById('onbWeeklyLimit').value) || 150000;
+        const paydayDay = Math.min(31, Math.max(1, Number(document.getElementById('onbPaydayDay').value || 25)));
+        const cardName = document.getElementById('onbCardName').value.trim();
+        const seedIsa = !!document.getElementById('onbSeedIsa').checked;
+
+        const accPresets = {
+          cash: { name: '생활비 체크 통장', accountType: 'cash', amount: 0, note: '주간 생활비 관리' },
+          cma: { name: 'CMA 비상금', accountType: 'cma', amount: 0, note: '비상금 목표 300만 원' },
+          fixed: { name: '고정비 예비 통장', accountType: 'cash', amount: 0, note: '월세·공과금·카드 대기' },
+          saving: { name: '주택청약·적금', accountType: 'saving', amount: 0, note: '정기 저축' },
+          debt: { name: '부채·할부 관리', accountType: 'debt', amount: 0, note: '상환 진행 중' }
+        };
+        const selectedAccounts = Array.from(document.querySelectorAll('#onbAccountChips .onb-chip.active')).map(function (c) {
+          return accPresets[c.getAttribute('data-onb-acc')];
+        }).filter(Boolean);
+        const cards = cardName ? [{ id: 'card_1', name: cardName.slice(0, 40), target: 300000, note: '월 실적 목표 30만 원', autopay: [] }] : [];
+
+        const submitBtn = document.getElementById('onbSubmitBtn');
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '설정 저장 중...'; }
+        setSyncState('syncing', '초기 설정 저장 중');
+        JoonAPI.invoke('completeOnboarding', [{
+          weeklyDebitLimit: weeklyDebitLimit,
+          paydayDay: paydayDay,
+          cards: cards,
+          accounts: selectedAccounts,
+          seedIsa: seedIsa
+        }]).then(function (data) {
+          appData = data;
+          saveLocalCache(data);
+          closeModal('onboardingModal');
+          renderAll(data);
+          setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
+          showToast('피블 시작 설정이 완료되었습니다!');
+        }).catch(function (err) {
+          setSyncState('error', '설정 실패');
+          showToast('초기 설정 저장 실패: ' + (err.message || err), true);
+        }).finally(function () {
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = '내 피블 시작하기'; }
+        });
+      });
+    }
+
+    // Connect / Multi-device Share / PIN Modal (Optional Google Sheet Mode)
     document.getElementById('connectForm').addEventListener('submit', function (e) {
       e.preventDefault();
       const url = document.getElementById('connectUrlInput').value.trim();
@@ -1859,7 +2380,7 @@
         showToast('연결 실패: ' + (err.message || err), true);
       }).finally(function () {
         btn.disabled = false;
-        btn.textContent = '연결 테스트 및 저장';
+        btn.textContent = '시트 연결 테스트 및 저장';
       });
     });
 
@@ -1892,7 +2413,8 @@
       try { localStorage.removeItem(LOCAL_CACHE_KEY); } catch (e) {}
       closeModal('connectModal');
       loadData(false);
-      showToast('연결이 해제되어 체험 모드로 전환되었습니다.');
+      const nextMode = JoonAPI.getTransportMode();
+      showToast(nextMode === 'firebase' ? '시트 연결이 해제되어 클라우드 모드로 전환되었습니다.' : '시트 연결이 해제되어 체험 모드로 전환되었습니다.');
     });
 
     // Global modal & dialog closers
@@ -1917,10 +2439,26 @@
     });
   }
 
+  function attachFirebaseAuthListener() {
+    if (firebaseAuthAttached || !window.PebblFirebase || !window.PebblFirebase.onAuthChange) return;
+    firebaseAuthAttached = true;
+    window.PebblFirebase.onAuthChange(function (user) {
+      refreshCloudAccountUI();
+      if (user && JoonAPI.getTransportMode() === 'firebase') {
+        if (!appData || !appData.isCloud) {
+          loadData(false);
+        }
+      }
+    });
+  }
+
+  window.addEventListener('pebbl:firebase-ready', attachFirebaseAuthListener);
+
   document.addEventListener('DOMContentLoaded', function () {
     initTheme();
     const autoConnected = JoonAPI.checkHashAutoConnect();
     bindEvents();
+    attachFirebaseAuthListener();
     updateConnectionBanner();
 
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
@@ -1932,10 +2470,10 @@
     }
 
     const cached = readLocalCache();
-    if (cached && cached.version === 4 && JoonAPI.getTransportMode() !== 'demo') {
+    if (cached && cached.version >= 4 && JoonAPI.getTransportMode() !== 'demo') {
       appData = cached;
       renderAll(cached);
-      setSyncState('syncing', '시트 동기화 중');
+      setSyncState('syncing', '동기화 중');
     }
     loadData(false);
   });

@@ -10,6 +10,7 @@
   const API_URL_KEY = 'pebbl_api_url_v1';
   const API_PIN_KEY = 'pebbl_api_pin_v1';
   const DEMO_STATE_KEY = 'pebbl_demo_state_v1';
+  const MODE_PREF_KEY = 'pebbl_mode_pref_v1';
   const LEGACY_URL_KEYS = ['chagok_api_url_v1', 'joonmoney_api_url_v4'];
   const LEGACY_PIN_KEYS = ['chagok_api_pin_v1', 'joonmoney_api_pin_v4'];
 
@@ -27,10 +28,13 @@
     try {
       const cleanUrl = String(url || '').trim();
       const cleanPin = String(pin || '').trim();
-      if (cleanUrl) localStorage.setItem(API_URL_KEY, cleanUrl);
-      else {
+      if (cleanUrl) {
+        localStorage.setItem(API_URL_KEY, cleanUrl);
+        localStorage.setItem(MODE_PREF_KEY, 'sheet');
+      } else {
         localStorage.removeItem(API_URL_KEY);
         LEGACY_URL_KEYS.forEach(function (k) { localStorage.removeItem(k); });
+        localStorage.removeItem(MODE_PREF_KEY);
       }
       if (cleanPin) localStorage.setItem(API_PIN_KEY, cleanPin);
       else {
@@ -38,6 +42,17 @@
         LEGACY_PIN_KEYS.forEach(function (k) { localStorage.removeItem(k); });
       }
     } catch (e) {}
+  }
+
+  function setPreferredMode(pref) {
+    try {
+      if (pref) localStorage.setItem(MODE_PREF_KEY, pref);
+      else localStorage.removeItem(MODE_PREF_KEY);
+    } catch (e) {}
+  }
+
+  function getPreferredMode() {
+    try { return localStorage.getItem(MODE_PREF_KEY) || 'auto'; } catch (e) { return 'auto'; }
   }
 
   function checkHashAutoConnect() {
@@ -66,6 +81,10 @@
 
   function getTransportMode() {
     if (typeof google !== 'undefined' && google.script && google.script.run) return 'gas_native';
+    const pref = getPreferredMode();
+    const hasFbUser = !!(global.PebblFirebase && global.PebblFirebase.getCurrentUser && global.PebblFirebase.getCurrentUser());
+    if (pref === 'sheet' && getConfig().url) return 'gas_api';
+    if (hasFbUser) return 'firebase';
     if (getConfig().url) return 'gas_api';
     return 'demo';
   }
@@ -176,10 +195,10 @@
         { rowIndex: 18, name: '현대카드 4318 리볼빙', amount: -2350000, note: '부채 · 최우선 상환', isDebt: true, isCma: false }
       ],
       etfs: [
-        { name: 'TIGER 미국S&P500', ticker: '360750', qty: 185, avgPrice: 18200, buyAmount: 3367000, currentPrice: 20450, evalAmount: 3783250, profitLoss: 416250, returnRate: 0.1236, weight: 0.442 },
-        { name: 'TIGER 미국나스닥100', ticker: '133690', qty: 22, avgPrice: 112500, buyAmount: 2475000, currentPrice: 126800, evalAmount: 2789600, profitLoss: 314600, returnRate: 0.1271, weight: 0.326 },
-        { name: 'ACE 미국배당다우존스', ticker: '402970', qty: 105, avgPrice: 11900, buyAmount: 1249500, currentPrice: 12520, evalAmount: 1314600, profitLoss: 65100, returnRate: 0.0521, weight: 0.154 },
-        { name: 'KODEX CD금리액티브(합성)', ticker: '459580', qty: 6, avgPrice: 105200, buyAmount: 631200, currentPrice: 111200, evalAmount: 667200, profitLoss: 36000, returnRate: 0.0570, weight: 0.078 }
+        { id: 'etf_1', name: 'TIGER 미국S&P500', ticker: '360750', qty: 185, avgPrice: 18200, buyAmount: 3367000, currentPrice: 20450, evalAmount: 3783250, profitLoss: 416250, returnRate: 0.1236, weight: 0.442 },
+        { id: 'etf_2', name: 'TIGER 미국나스닥100', ticker: '133690', qty: 22, avgPrice: 112500, buyAmount: 2475000, currentPrice: 126800, evalAmount: 2789600, profitLoss: 314600, returnRate: 0.1271, weight: 0.326 },
+        { id: 'etf_3', name: 'ACE 미국배당다우존스', ticker: '402970', qty: 105, avgPrice: 11900, buyAmount: 1249500, currentPrice: 12520, evalAmount: 1314600, profitLoss: 65100, returnRate: 0.0521, weight: 0.154 },
+        { id: 'etf_4', name: 'KODEX CD금리액티브(합성)', ticker: '459580', qty: 6, avgPrice: 105200, buyAmount: 631200, currentPrice: 111200, evalAmount: 667200, profitLoss: 36000, returnRate: 0.0570, weight: 0.078 }
       ],
       entries: [
         { rowIndex: 10, date: today, category: '변동 생활비', item: '점심 제육덮밥', amount: 11000, memo: '회사 근처', paymentMethod: '체크/생활비' },
@@ -267,11 +286,16 @@
     return { nextDate: ty + '-' + String(tm).padStart(2, '0') + '-' + String(td).padStart(2, '0'), shortLabel: tm + '/' + td, daysLeft: left };
   }
 
-  function buildDemoPayload() {
+  function buildDashboardPayload(rawState, opts) {
+    const o = opts || {};
     const today = getTodayLocal();
     const curMonth = today.slice(0, 7);
     const prevMonth = shiftMonth(curMonth, -1);
-    const s = demoState.settings;
+    const s = rawState.settings || {};
+    const rawAccounts = Array.isArray(rawState.accounts) ? rawState.accounts : [];
+    const rawEtfs = Array.isArray(rawState.etfs) ? rawState.etfs : [];
+    const rawEntries = Array.isArray(rawState.entries) ? rawState.entries : [];
+
     const trendMonths = [];
     const buckets = {};
     for (let i = 5; i >= 0; i--) {
@@ -285,74 +309,113 @@
     weekRange.days.forEach(function (d) { wdMap[d.date] = d; });
 
     let weeklyDebitSpent = 0;
-    const hyundaiItems = [], samsungItems = [];
     const freqMap = {};
 
-    const items = demoState.entries.map(function (e) {
-      const rt = classifyType(e.category);
-      return Object.assign({}, e, { month: e.date.slice(0, 7), recordType: rt, isIncome: rt === 'income', isSaving: rt === 'saving' });
+    const items = rawEntries.map(function (e) {
+      const rt = e.recordType || classifyType(e.category);
+      const dStr = String(e.date || today).slice(0, 10);
+      return Object.assign({}, e, {
+        date: dStr,
+        month: dStr.slice(0, 7),
+        recordType: rt,
+        isIncome: rt === 'income',
+        isSaving: rt === 'saving'
+      });
     }).sort(function (a, b) {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-      return b.rowIndex - a.rowIndex;
+      return String(b.rowIndex || '').localeCompare(String(a.rowIndex || ''));
     });
 
+    const curMonthExpenses = [];
     items.forEach(function (e) {
       if (!buckets[e.month]) buckets[e.month] = { month: e.month, expense: 0, income: 0, saving: 0, variable: 0, fixed: 0, count: 0 };
       const b = buckets[e.month];
       b.count++;
-      const a = Math.abs(e.amount);
+      const a = Math.abs(Number(e.amount || 0));
       if (e.recordType === 'income') b.income += a;
       else if (e.recordType === 'saving') b.saving += a;
       else {
         b.expense += a;
-        if (e.category.indexOf('고정비') === 0) b.fixed += a;
+        if (String(e.category || '').indexOf('고정비') === 0) b.fixed += a;
         else b.variable += a;
       }
 
-      const pt = classifyPay(e.paymentMethod, e.category);
       if (e.month === curMonth && e.recordType === 'expense') {
-        if (pt.isHyundai) hyundaiItems.push(e);
-        if (pt.isSamsung) samsungItems.push(e);
+        curMonthExpenses.push(e);
       }
+
+      const pt = classifyPay(e.paymentMethod, e.category);
       if (e.recordType === 'expense' && pt.isDebitOrCash && e.date >= weekRange.start && e.date <= weekRange.end) {
         weeklyDebitSpent += a;
         if (wdMap[e.date]) wdMap[e.date].amount += a;
       }
-      if (e.recordType !== 'income') {
+      if (e.recordType !== 'income' && e.item) {
         if (!freqMap[e.item]) freqMap[e.item] = { item: e.item, count: 0, lastAmount: a, category: e.category, paymentMethod: e.paymentMethod };
         freqMap[e.item].count++;
         freqMap[e.item].lastAmount = a;
       }
     });
 
-    function buildCard(key, title, due, list, base, note) {
+    function buildCard(key, title, due, targetAmt, list, base, note) {
       let logged = 0;
-      list.forEach(function (i) { logged += Math.abs(i.amount); });
+      list.forEach(function (i) { logged += Math.abs(Number(i.amount || 0)); });
       const apItems = (base || []).map(function (b) {
         const matched = list.some(function (it) {
           const hay = (it.item + ' ' + it.memo + ' ' + it.category).toLowerCase();
           return (b.keywords || []).some(function (kw) { return kw && hay.indexOf(kw.toLowerCase()) !== -1; });
         });
-        return { name: b.name, amount: b.amount, matched: matched };
+        return { name: b.name, amount: Number(b.amount || 0), matched: matched };
       });
       let apTot = 0, apRem = 0, apMat = 0;
       apItems.forEach(function (x) { apTot += x.amount; if (x.matched) apMat += x.amount; else apRem += x.amount; });
-      return { key: key, title: title, billingDay: due, target: s.cardTarget, logged: logged, autoPayTotal: apTot, autoPayMatchedTotal: apMat, autoPayRemaining: apRem, projectedTotal: logged + apRem, autoPayItems: apItems, note: note };
+      return { key: key, title: title, billingDay: due || '', target: Number(targetAmt || s.cardTarget || 300000), logged: logged, autoPayTotal: apTot, autoPayMatchedTotal: apMat, autoPayRemaining: apRem, projectedTotal: logged + apRem, autoPayItems: apItems, note: note || '' };
     }
 
-    const isaEval = demoState.etfs.reduce(function (acc, x) { return acc + x.evalAmount; }, 0);
-    const isaBuy = demoState.etfs.reduce(function (acc, x) { return acc + x.buyAmount; }, 0);
+    // Dynamic custom cards (falls back to legacy Hyundai/Samsung only when settings.cards is undefined)
+    const cardConfigs = Array.isArray(s.cards) ? s.cards : [
+      { id: 'hyundai', name: '현대카드 4318', billingDay: '익월 12일', target: s.cardTarget || 300000, note: s.hyundaiNote || '', autopay: s.hyundaiAutopay || [] },
+      { id: 'samsung', name: '삼성카드 3278', billingDay: '익월 13일', target: s.cardTarget || 300000, note: s.samsungNote || '', autopay: s.samsungAutopay || [] }
+    ];
+    const cardList = cardConfigs.map(function (cc) {
+      const nameLow = String(cc.name || '').toLowerCase();
+      const shortKey = nameLow.split(' ')[0];
+      const matchedList = curMonthExpenses.filter(function (e) {
+        const hay = (String(e.paymentMethod || '') + ' ' + String(e.category || '')).toLowerCase();
+        return hay.indexOf(nameLow) !== -1 || (shortKey.length >= 2 && hay.indexOf(shortKey) !== -1);
+      });
+      return buildCard(cc.id || cc.name, cc.name, cc.billingDay || '', cc.target || s.cardTarget || 300000, matchedList, cc.autopay || [], cc.note || '');
+    });
+
+    const isaEval = rawEtfs.reduce(function (acc, x) { return acc + Number(x.evalAmount || 0); }, 0);
+    const isaBuy = rawEtfs.reduce(function (acc, x) { return acc + Number(x.buyAmount || 0); }, 0);
+    const isaQty = rawEtfs.reduce(function (acc, x) { return acc + Number(x.qty || 0); }, 0);
     const isaPnl = isaEval - isaBuy;
-    const otherSub = demoState.accounts.reduce(function (acc, x) { return acc + x.amount; }, 0);
-    const cmaItem = demoState.accounts.find(function (x) { return x.isCma; });
-    const revItem = demoState.accounts.find(function (x) { return x.isDebt; });
-    const pd = getPaydayLocal(today, s.paydayDay);
+    const normalizedEtfs = rawEtfs.map(function (x, idx) {
+      return Object.assign({}, x, {
+        id: x.id || ('etf_' + (idx + 1)),
+        weight: isaEval > 0 ? Number(x.evalAmount || 0) / isaEval : 0
+      });
+    });
+
+    const otherSub = rawAccounts.reduce(function (acc, x) { return acc + Number(x.amount || 0); }, 0);
+    const cmaBalance = rawAccounts.filter(function (x) { return x.isCma || x.accountType === 'cma'; }).reduce(function (sum, x) { return sum + Number(x.amount || 0); }, 0);
+    const revRaw = rawAccounts.filter(function (x) { return x.isDebt || x.accountType === 'debt' || Number(x.amount || 0) < 0; }).reduce(function (sum, x) { return sum + Number(x.amount || 0); }, 0);
+    const pd = getPaydayLocal(today, Number(s.paydayDay || 25));
     const now = new Date();
     const hhmmss = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':00';
 
+    const paydayItems = (Array.isArray(s.paydayPlan) && s.paydayPlan.length) ? s.paydayPlan : [
+      { label: '월급 실수령액', amount: 3250000, ratio: 1.0, note: '매월 ' + Number(s.paydayDay || 25) + '일 입금' },
+      { label: '고정비 예비 통장 (월세·카드)', amount: 950000, ratio: 950000 / 3250000, note: '고정지출 대기' },
+      { label: '주간 생활비 체크 통장', amount: Number(s.weeklyDebitLimit || 150000) * 4, ratio: (Number(s.weeklyDebitLimit || 150000) * 4) / 3250000, note: '주 ' + (Number(s.weeklyDebitLimit || 150000) / 10000) + '만 원 × 4주' },
+      { label: 'CMA 비상금 적립', amount: Number(s.cmaPlannedAdd || 0), ratio: Number(s.cmaPlannedAdd || 0) / 3250000, note: '목표 ' + (Number(s.cmaGoal || 3000000) / 10000) + '만 원' }
+    ];
+
     return {
-      version: 4,
-      isDemo: true,
+      version: 5,
+      isDemo: !!o.isDemo,
+      isCloud: !!o.isCloud,
+      onboarded: o.onboarded !== undefined ? !!o.onboarded : true,
       pinRequired: false,
       updatedAt: today + ' ' + hhmmss,
       fromCache: false,
@@ -361,27 +424,36 @@
       settings: JSON.parse(JSON.stringify(s)),
       weekRange: weekRange,
       weeklyDebitSpent: weeklyDebitSpent,
-      weeklyDebitLimit: s.weeklyDebitLimit,
+      weeklyDebitLimit: Number(s.weeklyDebitLimit || 150000),
       cardPerformance: {
-        hyundai: buildCard('hyundai', '현대카드 4318', '익월 12일', hyundaiItems, s.hyundaiAutopay, s.hyundaiNote),
-        samsung: buildCard('samsung', '삼성카드 3278', '익월 13일', samsungItems, s.samsungAutopay, s.samsungNote)
+        list: cardList,
+        hyundai: cardList[0] || buildCard('c0', '신용카드', '', 300000, [], [], ''),
+        samsung: cardList[1] || null
       },
       isa: {
-        etfs: demoState.etfs,
-        summary: { totalQty: 318, totalBuy: isaBuy, totalEval: isaEval, totalProfitLoss: isaPnl, totalReturnRate: isaPnl / isaBuy, totalWeight: 1, note: '데모 모드 · [구글 시트 연결] 시 GOOGLEFINANCE 실시간 시세가 연동됩니다' }
+        etfs: normalizedEtfs,
+        summary: {
+          totalQty: isaQty,
+          totalBuy: isaBuy,
+          totalEval: isaEval,
+          totalProfitLoss: isaPnl,
+          totalReturnRate: isaBuy > 0 ? isaPnl / isaBuy : 0,
+          totalWeight: normalizedEtfs.length ? 1 : 0,
+          note: o.isaNote || '데모 모드 · Google 로그인으로 나만의 클라우드 가계부를 바로 시작해 보세요'
+        }
       },
-      accounts: JSON.parse(JSON.stringify(demoState.accounts)),
+      accounts: JSON.parse(JSON.stringify(rawAccounts)),
       totals: {
         otherSubtotal: otherSub,
         isaLinkedTotal: isaEval,
         netWorth: isaEval + otherSub,
-        cmaBalance: cmaItem ? cmaItem.amount : 0,
-        cmaPlannedAdd: s.cmaPlannedAdd,
-        cmaGoal: s.cmaGoal,
-        revolvingBalance: revItem ? Math.abs(revItem.amount) : 0,
-        revolvingRaw: revItem ? revItem.amount : 0,
-        revolvingAlertThreshold: s.revolvingAlertThreshold,
-        revolvingPlannedPay: s.revolvingPlannedPay
+        cmaBalance: cmaBalance,
+        cmaPlannedAdd: Number(s.cmaPlannedAdd || 0),
+        cmaGoal: Number(s.cmaGoal || 3000000),
+        revolvingBalance: Math.abs(revRaw),
+        revolvingRaw: revRaw,
+        revolvingAlertThreshold: Number(s.revolvingAlertThreshold || 2000000),
+        revolvingPlannedPay: Number(s.revolvingPlannedPay || 0)
       },
       expenses: {
         sheetSummary: { total: buckets[curMonth].expense, variable: buckets[curMonth].variable, fixed: buckets[curMonth].fixed },
@@ -398,23 +470,19 @@
         items: items
       },
       payday: {
-        title: '월급날 분배 계획 (매월 ' + s.paydayDay + '일)',
-        items: [
-          { label: '월급 실수령액', amount: 3250000, ratio: 1.0, note: '매월 ' + s.paydayDay + '일 입금' },
-          { label: '현대카드 리볼빙 즉시결제', amount: s.revolvingPlannedPay, ratio: s.revolvingPlannedPay / 3250000, note: '최우선 부채 축소' },
-          { label: '고정비 예비 통장 (월세·카드)', amount: 950000, ratio: 950000 / 3250000, note: '월세 52만 + 카드 고정비' },
-          { label: '주간 생활비 체크 통장', amount: s.weeklyDebitLimit * 4, ratio: (s.weeklyDebitLimit * 4) / 3250000, note: '주 ' + (s.weeklyDebitLimit / 10000) + '만 원 × 4주' },
-          { label: 'CMA 비상금 적립', amount: s.cmaPlannedAdd, ratio: s.cmaPlannedAdd / 3250000, note: '목표 ' + (s.cmaGoal / 10000) + '만 원' },
-          { label: '주택청약종합저축', amount: 100000, ratio: 100000 / 3250000, note: '자동이체' }
-        ],
-        normalTitle: '리볼빙 완납 후 평시 저축 모드',
+        title: '월급날 분배 계획 (매월 ' + Number(s.paydayDay || 25) + '일)',
+        items: paydayItems,
+        normalTitle: '목표 저축 플랜',
         normalSavings: [
-          { label: 'ISA 월 정액 적립', amount: 1000000, note: 'S&P500 · 나스닥100' },
-          { label: 'CMA 비상금 유지/보충', amount: 300000, note: '목표 달성 후 ISA 전환' },
-          { label: '현행 대비 월 투자 여력 차이', amount: 1200000, note: '리볼빙 완납 즉시 전환' }
+          { label: 'CMA 비상금 목표', amount: Number(s.cmaGoal || 3000000), note: '현재 ' + Math.round(cmaBalance / 10000) + '만 원 달성' },
+          { label: '월급날 비상금 적립 예정', amount: Number(s.cmaPlannedAdd || 0), note: '매월 ' + Number(s.paydayDay || 25) + '일' }
         ]
       }
     };
+  }
+
+  function buildDemoPayload() {
+    return buildDashboardPayload(demoState, { isDemo: true, isCloud: false, onboarded: true });
   }
 
   function callDemo(action, args) {
@@ -424,7 +492,7 @@
           const [dateStr, cat, item, amt, memo, pm, syncAcc] = args;
           demoState.entries.push({ rowIndex: demoState.nextRow++, date: dateStr, category: cat, item: item, amount: Number(amt), memo: memo || '-', paymentMethod: pm });
           if (syncAcc) {
-            const acc = demoState.accounts.find(function (a) { return a.rowIndex === Number(syncAcc); });
+            const acc = demoState.accounts.find(function (a) { return String(a.rowIndex) === String(syncAcc); });
             if (acc) {
               const rt = classifyType(cat);
               if (acc.isDebt) acc.amount = Math.min(0, -Math.abs(acc.amount) + Math.abs(amt));
@@ -441,18 +509,66 @@
           persistDemo();
         } else if (action === 'updateExpense') {
           const [rowIdx, dateStr, cat, item, amt, memo, pm] = args;
-          const t = demoState.entries.find(function (e) { return e.rowIndex === Number(rowIdx); });
+          const t = demoState.entries.find(function (e) { return String(e.rowIndex) === String(rowIdx); });
           if (t) { t.date = dateStr; t.category = cat; t.item = item; t.amount = Number(amt); t.memo = memo || '-'; t.paymentMethod = pm; }
           persistDemo();
         } else if (action === 'deleteExpense') {
-          demoState.entries = demoState.entries.filter(function (e) { return e.rowIndex !== Number(args[0]); });
+          demoState.entries = demoState.entries.filter(function (e) { return String(e.rowIndex) !== String(args[0]); });
           persistDemo();
         } else if (action === 'updateAccountBalance') {
-          const acc = demoState.accounts.find(function (a) { return a.rowIndex === Number(args[0]); });
+          const acc = demoState.accounts.find(function (a) { return String(a.rowIndex) === String(args[0]); });
           if (acc) acc.amount = acc.isDebt ? -Math.abs(Number(args[1])) : Number(args[1]);
+          persistDemo();
+        } else if (action === 'saveAccount') {
+          const a = args[0] || {};
+          const isDebt = a.accountType === 'debt';
+          const amt = isDebt ? -Math.abs(Number(a.amount || 0)) : Math.abs(Number(a.amount || 0));
+          const existing = a.id ? demoState.accounts.find(function (x) { return String(x.rowIndex) === String(a.id); }) : null;
+          if (existing) {
+            existing.name = a.name; existing.amount = amt; existing.note = a.note || ''; existing.accountType = a.accountType || 'cash'; existing.isDebt = isDebt; existing.isCma = a.accountType === 'cma';
+          } else {
+            demoState.accounts.push({ rowIndex: demoState.nextRow++, name: a.name, amount: amt, note: a.note || '', accountType: a.accountType || 'cash', isDebt: isDebt, isCma: a.accountType === 'cma' });
+          }
+          persistDemo();
+        } else if (action === 'deleteAccount') {
+          demoState.accounts = demoState.accounts.filter(function (x) { return String(x.rowIndex) !== String(args[0]); });
+          persistDemo();
+        } else if (action === 'saveHolding') {
+          const h = args[0] || {};
+          const qty = Math.max(0, Number(h.qty || 0));
+          const avg = Math.max(0, Number(h.avgPrice || 0));
+          const cur = Math.max(0, Number(h.currentPrice || avg));
+          const buy = qty * avg, ev = qty * cur, pnl = ev - buy;
+          const obj = { id: h.id || ('etf_' + Date.now()), ticker: h.ticker || '', name: h.name || '', qty: qty, avgPrice: avg, currentPrice: cur, buyAmount: buy, evalAmount: ev, profitLoss: pnl, returnRate: buy > 0 ? pnl / buy : 0, weight: 0 };
+          const idx = demoState.etfs.findIndex(function (x) { return (x.id && x.id === h.id) || (h.ticker && x.ticker === h.ticker && !h.id); });
+          if (idx >= 0) demoState.etfs[idx] = obj;
+          else demoState.etfs.push(obj);
+          persistDemo();
+        } else if (action === 'deleteHolding') {
+          demoState.etfs = demoState.etfs.filter(function (x, i) { return String(x.id || i) !== String(args[0]); });
           persistDemo();
         } else if (action === 'saveSettings') {
           demoState.settings = Object.assign({}, demoState.settings, args[0]);
+          persistDemo();
+        } else if (action === 'completeOnboarding') {
+          const opts = args[0] || {};
+          demoState.settings = Object.assign({}, demoState.settings, {
+            weeklyDebitLimit: Number(opts.weeklyDebitLimit || 150000),
+            paydayDay: Math.min(31, Math.max(1, Number(opts.paydayDay || 25))),
+            cards: Array.isArray(opts.cards) ? opts.cards : []
+          });
+          if (Array.isArray(opts.accounts) && opts.accounts.length) {
+            demoState.accounts = opts.accounts.map(function (a) {
+              const isDebt = a.accountType === 'debt';
+              const amt = isDebt ? -Math.abs(Number(a.amount || 0)) : Math.abs(Number(a.amount || 0));
+              return { rowIndex: demoState.nextRow++, name: a.name, amount: amt, note: a.note || '', accountType: a.accountType || 'cash', isDebt: isDebt, isCma: a.accountType === 'cma' };
+            });
+          }
+          if (!opts.seedIsa) {
+            demoState.etfs = [];
+          } else if (!demoState.etfs.length) {
+            demoState.etfs = [{ id: 'etf_seed_1', name: 'TIGER 미국S&P500', ticker: '360750', qty: 10, avgPrice: 19500, buyAmount: 195000, currentPrice: 20450, evalAmount: 204500, profitLoss: 9500, returnRate: 9500 / 195000, weight: 1 }];
+          }
           persistDemo();
         } else if (action === 'getOlderExpenses') {
           const ym = args[0];
@@ -461,12 +577,15 @@
           return;
         }
         resolve(buildDemoPayload());
-      }, 120);
+      }, 100);
     });
   }
 
   function invoke(action, args) {
     const mode = getTransportMode();
+    if (mode === 'firebase' && global.PebblFirebase) {
+      return global.PebblFirebase.invoke(action, args);
+    }
     if (mode === 'gas_native') {
       return new Promise(function (resolve, reject) {
         const runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
@@ -502,8 +621,11 @@
   global.JoonAPI = {
     getConfig: getConfig,
     saveConfig: saveConfig,
+    setPreferredMode: setPreferredMode,
+    getPreferredMode: getPreferredMode,
     checkHashAutoConnect: checkHashAutoConnect,
     buildShareConnectLink: buildShareConnectLink,
+    buildDashboardPayload: buildDashboardPayload,
     getTransportMode: getTransportMode,
     callGasApi: callGasApi,
     invoke: invoke,

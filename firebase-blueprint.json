@@ -1,0 +1,205 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "User Workspace",
+      "description": "Per-user Pebbl settings, onboarding state, cards, presets, fixed expenses, and payday plan",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address from Google Sign-In",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in sync settings",
+          "maxLength": 100
+        },
+        "onboarded": {
+          "type": "boolean",
+          "description": "Whether the user completed the initial 30-second onboarding"
+        },
+        "settings": {
+          "type": "object",
+          "description": "Budget limits, payday day, custom cards, quick presets, fixed expenses, and payday plan"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last update",
+          "maxLength": 40
+        }
+      },
+      "required": ["uid", "onboarded", "settings", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Single expense, saving/repayment, or income ledger entry owned by a user",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the transaction owner",
+          "maxLength": 128
+        },
+        "date": {
+          "type": "string",
+          "description": "Transaction date in YYYY-MM-DD format",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "maxLength": 10
+        },
+        "month": {
+          "type": "string",
+          "description": "Transaction month in YYYY-MM format",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "maxLength": 7
+        },
+        "category": {
+          "type": "string",
+          "description": "Ledger category name",
+          "maxLength": 60
+        },
+        "item": {
+          "type": "string",
+          "description": "Merchant or transaction title",
+          "maxLength": 120
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive KRW transaction amount"
+        },
+        "memo": {
+          "type": "string",
+          "description": "Optional note",
+          "maxLength": 200
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "Payment card or account label",
+          "maxLength": 60
+        },
+        "recordType": {
+          "type": "string",
+          "description": "One of expense, saving, or income",
+          "pattern": "^(expense|saving|income)$",
+          "maxLength": 10
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO creation timestamp",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["ownerId", "date", "month", "category", "item", "amount", "paymentMethod", "recordType"]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "User cash, CMA emergency fund, savings, or debt account balance",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Account display name",
+          "maxLength": 80
+        },
+        "amount": {
+          "type": "number",
+          "description": "Current balance in KRW (negative for debt)"
+        },
+        "note": {
+          "type": "string",
+          "description": "Short subtitle or goal note",
+          "maxLength": 120
+        },
+        "accountType": {
+          "type": "string",
+          "description": "One of cash, cma, saving, or debt",
+          "pattern": "^(cash|cma|saving|debt)$",
+          "maxLength": 10
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display ordering index"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["ownerId", "name", "amount", "accountType"]
+    },
+    "Holding": {
+      "title": "Holding",
+      "description": "User ISA or investment ETF/stock holding",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the holding owner",
+          "maxLength": 128
+        },
+        "ticker": {
+          "type": "string",
+          "description": "Ticker or stock code",
+          "maxLength": 24
+        },
+        "name": {
+          "type": "string",
+          "description": "ETF or stock display name",
+          "maxLength": 100
+        },
+        "qty": {
+          "type": "number",
+          "description": "Number of shares held"
+        },
+        "avgPrice": {
+          "type": "number",
+          "description": "Average purchase price per share in KRW"
+        },
+        "currentPrice": {
+          "type": "number",
+          "description": "Latest price per share in KRW"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["ownerId", "name", "qty", "avgPrice", "currentPrice"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "UserWorkspace",
+      "description": "Owner-only workspace settings and onboarding state"
+    },
+    "/transactions/{txId}": {
+      "schema": "Transaction",
+      "description": "Owner-only income, expense, and saving transactions"
+    },
+    "/accounts/{accountId}": {
+      "schema": "Account",
+      "description": "Owner-only bank, CMA, savings, and debt accounts"
+    },
+    "/holdings/{holdingId}": {
+      "schema": "Holding",
+      "description": "Owner-only ISA and investment holdings"
+    }
+  }
+}
