@@ -1044,8 +1044,24 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   gap: 10px;
   padding: 13px 0;
   border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: opacity 0.12s;
 }
+.fix-row:active { opacity: 0.72; }
 .fix-row:last-child { border-bottom: none; }
+.s-inline-select {
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  font-family: inherit;
+  text-align: right;
+  text-align-last: right;
+  outline: none;
+  cursor: pointer;
+  max-width: 190px;
+}
 .fix-apply-btn {
   padding: 5px 10px;
   border-radius: 8px;

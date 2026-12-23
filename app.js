@@ -718,7 +718,7 @@
     const total = list.reduce(function (s, f) { return s + Number(f.amount || 0); }, 0);
     const pending = list.filter(function (f) { return !isFixedAppliedInMonth(f, monthItems); });
 
-    document.getElementById('fixedTotalMeta').textContent = '월 합계 ' + fmtWon(total) + ' · 미반영 ' + pending.length + '건';
+    document.getElementById('fixedTotalMeta').textContent = '월 합계 ' + fmtWon(total) + ' · 미반영 ' + pending.length + '건 · 탭하여 수정';
     const bulkBtn = document.getElementById('bulkApplyFixedBtn');
     bulkBtn.style.display = pending.length ? 'inline-block' : 'none';
     bulkBtn.textContent = '미반영 ' + pending.length + '건 한 번에 반영';
@@ -731,7 +731,7 @@
 
     el.innerHTML = list.map(function (f) {
       const done = isFixedAppliedInMonth(f, monthItems);
-      return '<div class="fix-row"><div style="flex:1;min-width:0;"><div class="tx-title">' + esc(f.name) + '</div><div class="tx-meta num">매월 ' + f.day + '일 · ' + esc(f.paymentMethod) + '</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num">' + fmtWon(f.amount) + '</div><button type="button" class="fix-apply-btn ' + (done ? 'done' : '') + '" data-apply-fix="' + esc(f.id) + '" ' + (done ? 'disabled' : '') + '>' + (done ? '반영됨' : '반영') + '</button><button type="button" class="tx-del-btn" data-del-fix="' + esc(f.id) + '" aria-label="고정지출 삭제">×</button></div></div>';
+      return '<div class="fix-row" data-edit-fix="' + esc(f.id) + '"><div style="flex:1;min-width:0;"><div class="tx-title">' + esc(f.name) + '</div><div class="tx-meta num">매월 ' + f.day + '일 · ' + esc(f.paymentMethod) + '</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num">' + fmtWon(f.amount) + '</div><button type="button" class="fix-apply-btn ' + (done ? 'done' : '') + '" data-apply-fix="' + esc(f.id) + '" ' + (done ? 'disabled' : '') + '>' + (done ? '반영됨' : '반영') + '</button><button type="button" class="tx-del-btn" data-del-fix="' + esc(f.id) + '" aria-label="고정지출 삭제">×</button></div></div>';
     }).join('');
   }
 
@@ -855,7 +855,14 @@
       return '<div class="pay-row"><div class="pay-label" style="font-weight:600;">' + esc(it.label) + '</div><div class="pay-amt num ' + cls + '">' + fmtWon(it.amount) + (it.note ? '<span class="pay-ratio">' + esc(it.note) + '</span>' : '') + '</div></div>';
     }).join('');
 
-    document.getElementById('accountEditList').innerHTML = (data.accounts || []).map(function (acc) {
+    const isaRowHtml = (data.isa && data.isa.summary) ? (function () {
+      const s = data.isa.summary;
+      const cnt = (data.isa.etfs || []).length;
+      const pCls = (s.totalProfitLoss || 0) >= 0 ? 'pos' : 'neg';
+      return '<div class="acc-row" data-open-isa="1"><div style="flex:1;min-width:0;"><div class="tx-title">ISA 투자 계좌</div><div class="pay-note num">보유 ' + cnt + '종 · <span class="' + pCls + '">' + fmtPct(s.totalReturnRate) + '</span> · 탭하여 포트폴리오</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num">' + fmtWon(s.totalEval) + '</div><span class="acc-chevron" aria-hidden="true">›</span></div></div>';
+    })() : '';
+
+    document.getElementById('accountEditList').innerHTML = isaRowHtml + (data.accounts || []).map(function (acc) {
       const cls = acc.isDebt ? 'neg' : (acc.isCma ? 'pos' : '');
       return '<div class="acc-row" data-acc-row="' + acc.rowIndex + '"><div style="flex:1;min-width:0;"><div class="tx-title">' + esc(acc.name) + '</div><div class="pay-note">' + esc(acc.note || '계좌') + '</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num ' + cls + '">' + fmtWon(acc.amount) + '</div><span class="acc-chevron" aria-hidden="true">›</span></div></div>';
     }).join('');
@@ -1418,27 +1425,94 @@
       openQuickAddModal(selectedCalendarDate);
     });
 
-    // Fixed expenses actions
-    document.getElementById('fixedExpenseList').addEventListener('click', function (e) {
+    // Fixed expenses actions (apply, edit, delete)
+    function openFixedEditModal(fixId) {
       if (!appData) return;
       const list = (appData.settings && appData.settings.fixedExpenses) ? appData.settings.fixedExpenses : [];
-      const applyBtn = e.target.closest('[data-apply-fix]');
-      if (applyBtn) {
-        const found = list.find(function (f) { return f.id === applyBtn.getAttribute('data-apply-fix'); });
-        if (found) applyFixedExpenses([found]);
-        return;
-      }
-      const delBtn = e.target.closest('[data-del-fix]');
-      if (delBtn) {
-        const nextList = list.filter(function (f) { return f.id !== delBtn.getAttribute('data-del-fix'); });
+      const found = list.find(function (f) { return f.id === fixId; });
+      if (!found) return;
+      document.getElementById('editFixId').value = found.id;
+      document.getElementById('editFixName').value = found.name || '';
+      document.getElementById('editFixAmount').value = Math.round(Number(found.amount || 0)).toLocaleString('ko-KR');
+      document.getElementById('editFixDay').value = found.day || 15;
+      ensureSelectOption(document.getElementById('editFixCategory'), found.category || '고정비(자동이체)');
+      document.getElementById('editFixCategory').value = found.category || '고정비(자동이체)';
+      ensureSelectOption(document.getElementById('editFixPayment'), found.paymentMethod || '계좌이체');
+      document.getElementById('editFixPayment').value = found.paymentMethod || '계좌이체';
+      openModal('fixedEditModal');
+    }
+
+    function deleteFixedExpenseById(fixId) {
+      if (!appData) return;
+      const list = (appData.settings && appData.settings.fixedExpenses) ? appData.settings.fixedExpenses : [];
+      const found = list.find(function (f) { return f.id === fixId; });
+      const label = found ? '"' + found.name + '" (' + fmtWon(found.amount) + ')' : '선택한 고정지출';
+      openConfirm('고정지출 삭제', label + ' 항목을 월 고정지출 목록에서 삭제할까요?', '삭제', function () {
+        closeModal('fixedEditModal');
+        const nextList = list.filter(function (f) { return f.id !== fixId; });
         const nextSettings = Object.assign({}, appData.settings, { fixedExpenses: nextList });
         setSyncState('syncing', '고정지출 삭제 중');
         JoonAPI.invoke('saveSettings', [nextSettings]).then(function (data) {
           appData = data; saveLocalCache(data); renderAll(data);
           setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', '저장 완료');
           showToast('고정지출 항목이 삭제되었습니다.');
-        }).catch(function (err) { showToast(err.message || '삭제 실패', true); });
+        }).catch(function (err) { setSyncState('error', '삭제 실패'); showToast(err.message || '삭제 실패', true); });
+      });
+    }
+
+    document.getElementById('fixedExpenseList').addEventListener('click', function (e) {
+      if (!appData) return;
+      const list = (appData.settings && appData.settings.fixedExpenses) ? appData.settings.fixedExpenses : [];
+      const applyBtn = e.target.closest('[data-apply-fix]');
+      if (applyBtn) {
+        e.stopPropagation();
+        const found = list.find(function (f) { return f.id === applyBtn.getAttribute('data-apply-fix'); });
+        if (found) applyFixedExpenses([found]);
+        return;
       }
+      const delBtn = e.target.closest('[data-del-fix]');
+      if (delBtn) {
+        e.stopPropagation();
+        deleteFixedExpenseById(delBtn.getAttribute('data-del-fix'));
+        return;
+      }
+      const editRow = e.target.closest('[data-edit-fix]');
+      if (editRow) {
+        openFixedEditModal(editRow.getAttribute('data-edit-fix'));
+      }
+    });
+
+    const editFixAmt = document.getElementById('editFixAmount');
+    editFixAmt.addEventListener('input', function () { formatCommaInput(editFixAmt); });
+    document.getElementById('editFixDeleteBtn').addEventListener('click', function () {
+      const id = document.getElementById('editFixId').value;
+      if (id) deleteFixedExpenseById(id);
+    });
+    document.getElementById('fixedEditForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!appData) return;
+      const id = document.getElementById('editFixId').value;
+      const name = document.getElementById('editFixName').value.trim();
+      const amount = parseDigits(document.getElementById('editFixAmount').value);
+      const day = Math.min(31, Math.max(1, Number(document.getElementById('editFixDay').value || 15)));
+      const category = document.getElementById('editFixCategory').value;
+      const paymentMethod = document.getElementById('editFixPayment').value;
+      if (!name || amount <= 0) {
+        showToast('항목명과 0원 이상의 금액을 입력해 주세요.', true);
+        return;
+      }
+      const cur = (appData.settings && appData.settings.fixedExpenses) ? appData.settings.fixedExpenses.slice() : [];
+      const nextList = cur.map(function (f) {
+        return f.id === id ? { id: f.id, name: name, amount: amount, day: day, category: category, paymentMethod: paymentMethod } : f;
+      });
+      const nextSettings = Object.assign({}, appData.settings, { fixedExpenses: nextList });
+      closeModal('fixedEditModal');
+      setSyncState('syncing', '고정지출 수정 중');
+      JoonAPI.invoke('saveSettings', [nextSettings]).then(function (data) {
+        appData = data; saveLocalCache(data); renderAll(data);
+        setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', '저장 완료');
+        showToast('고정지출이 수정되었습니다.');
+      }).catch(function (err) { setSyncState('error', '수정 실패'); showToast(err.message || '수정 실패', true); });
     });
 
     document.getElementById('bulkApplyFixedBtn').addEventListener('click', function () {
@@ -1453,7 +1527,7 @@
       if (!appData) return;
       const name = document.getElementById('fixName').value.trim();
       const amount = Number(document.getElementById('fixAmount').value || 0);
-      const day = Number(document.getElementById('fixDay').value || 15);
+      const day = Math.min(31, Math.max(1, Number(document.getElementById('fixDay').value || 15)));
       const category = document.getElementById('fixCategory').value;
       const paymentMethod = document.getElementById('fixPayment').value;
       if (!name || amount <= 0) return;
@@ -1623,6 +1697,10 @@
     });
 
     document.getElementById('accountEditList').addEventListener('click', function (e) {
+      if (e.target.closest('[data-open-isa]')) {
+        switchTab('isa');
+        return;
+      }
       const r = e.target.closest('[data-acc-row]');
       if (r) openAccountEditModal(Number(r.getAttribute('data-acc-row')));
     });

@@ -1,5 +1,5 @@
 // Network-First Service Worker so GitHub/Vercel updates reflect immediately on every device
-const CACHE_NAME = 'pebbl-pwa-v2';
+const CACHE_NAME = 'pebbl-pwa-v3';
 const SHELL_ASSETS = ['./', './index.html', './styles.css', './character.js', './parser.js', './api.js', './app.js', './manifest.json', './icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', function (event) {

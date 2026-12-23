@@ -364,6 +364,8 @@
                     <option value="현대카드 4318">현대카드 4318</option>
                     <option value="삼성카드 3278">삼성카드 3278</option>
                     <option value="체크/생활비">체크/생활비</option>
+                    <option value="우리은행 K-패스">우리은행 K-패스</option>
+                    <option value="현금">현금</option>
                   </select>
                 </div>
               </div>
@@ -631,6 +633,63 @@
           <button type="button" class="quick-amt-btn num" data-delta="500000">+50만</button>
         </div>
         <button type="submit" class="btn-primary" id="accountSaveBtn">시트에 반영</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3.5: Fixed Expense Quick Edit Sheet -->
+  <div class="modal-backdrop" id="fixedEditModal" role="dialog" aria-modal="true" aria-labelledby="fixedEditSheetTitle">
+    <div class="sheet settings-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head settings-head">
+        <h2 class="sheet-title" id="fixedEditSheetTitle">고정지출 수정</h2>
+        <button class="sheet-close" type="button" data-close-modal="fixedEditModal" aria-label="닫기">×</button>
+      </div>
+      <form id="fixedEditForm" novalidate>
+        <input type="hidden" id="editFixId" value="">
+        <div class="s-group">
+          <label class="s-row" for="editFixName">
+            <span class="s-row-title">항목명</span>
+            <input type="text" id="editFixName" class="s-inline-input" style="width:170px;" placeholder="예: 월세, 통신비" required>
+          </label>
+          <label class="s-row" for="editFixAmount">
+            <span class="s-row-title">금액</span>
+            <div class="s-inline-field">
+              <input type="text" inputmode="numeric" id="editFixAmount" class="s-inline-input num" data-comma="1" placeholder="0" required>
+              <span class="s-unit">원</span>
+            </div>
+          </label>
+          <label class="s-row" for="editFixDay">
+            <span class="s-row-title">매월 결제일</span>
+            <div class="s-inline-field">
+              <input type="number" inputmode="numeric" id="editFixDay" class="s-inline-input num narrow" min="1" max="31" placeholder="15" required>
+              <span class="s-unit">일</span>
+            </div>
+          </label>
+          <label class="s-row" for="editFixCategory">
+            <span class="s-row-title">구분</span>
+            <select id="editFixCategory" class="s-inline-select">
+              <option value="고정비(자동이체)">고정비(자동이체)</option>
+              <option value="고정비(현대카드 4318)">고정비(현대카드 4318)</option>
+              <option value="고정비(삼성카드 3278)">고정비(삼성카드 3278)</option>
+              <option value="비상금/저축">비상금/저축</option>
+              <option value="부채 상환">부채 상환</option>
+            </select>
+          </label>
+          <label class="s-row" for="editFixPayment">
+            <span class="s-row-title">결제수단</span>
+            <select id="editFixPayment" class="s-inline-select">
+              <option value="계좌이체">계좌이체</option>
+              <option value="현대카드 4318">현대카드 4318</option>
+              <option value="삼성카드 3278">삼성카드 3278</option>
+              <option value="체크/생활비">체크/생활비</option>
+              <option value="우리은행 K-패스">우리은행 K-패스</option>
+              <option value="현금">현금</option>
+            </select>
+          </label>
+        </div>
+        <button type="submit" class="btn-primary">수정 내용 저장</button>
+        <button type="button" class="btn-danger-ghost" id="editFixDeleteBtn">이 고정지출 삭제</button>
       </form>
     </div>
   </div>
