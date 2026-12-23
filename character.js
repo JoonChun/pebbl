@@ -15,6 +15,7 @@
   const STORAGE_KEY = 'pebbl_character_config_v1';
   const LEGACY_STORAGE_KEY = 'chagok_character_config_v1';
   const GROWTH_HIGHWATER_KEY = 'pebbl_growth_highwater_v1';
+  const OWNER_SESSION_KEY = 'pebbl_owner_session_v1';
   const OWNER_EMAIL_HASH = '4989d22e';
   let uidCounter = 0;
   let modelViewerLoading = false;
@@ -144,10 +145,32 @@
     return '';
   }
 
+  function syncAuthUser(user) {
+    try {
+      if (user && user.email && isOwnerUser(user.email)) {
+        localStorage.setItem(OWNER_SESSION_KEY, '1');
+      } else {
+        localStorage.removeItem(OWNER_SESSION_KEY);
+      }
+    } catch (e) {}
+  }
+
+  function hasOwnerAccess(email) {
+    if (email !== undefined) return isOwnerUser(email);
+    const liveEmail = getCurrentUserEmail();
+    if (liveEmail) return isOwnerUser(liveEmail);
+    const authReady = !!(global.PebblFirebase && typeof global.PebblFirebase.isAuthReady === 'function' && global.PebblFirebase.isAuthReady());
+    if (authReady) return false;
+    try {
+      return localStorage.getItem(OWNER_SESSION_KEY) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
   function getPresets(email) {
-    const targetEmail = email !== undefined ? email : getCurrentUserEmail();
     const list = PUBLIC_PRESETS.slice();
-    if (isOwnerUser(targetEmail)) {
+    if (hasOwnerAccess(email)) {
       list.splice(3, 0, OWNER_PRESET);
     }
     return list;
@@ -833,7 +856,7 @@
 
     // Gate owner-only preset if non-owner
     let presetId = cfg.preset || 'pebble';
-    if (presetId === 'pebbot' && !opts.allowOwnerPreview && !isOwnerUser(getCurrentUserEmail())) {
+    if (presetId === 'pebbot' && !opts.allowOwnerPreview && !hasOwnerAccess()) {
       presetId = 'pebble';
     }
 
@@ -1059,6 +1082,7 @@
     PRESETS: PUBLIC_PRESETS,
     getPresets: getPresets,
     isOwnerUser: isOwnerUser,
+    syncAuthUser: syncAuthUser,
     STATE_META: STATE_META,
     ROOM_THEMES: ROOM_THEMES,
     ROOM_PROPS: ROOM_PROPS,

@@ -17,6 +17,42 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+  <!-- Translucent Frosted Bouncing Pebble Loader (fades out once auth & data finish loading) -->
+  <div class="boot-loader" id="bootLoader" role="status" aria-live="polite" aria-label="불러오는 중">
+    <div class="boot-loader-inner">
+      <div class="boot-pebble-stage" aria-hidden="true">
+        <svg class="boot-pebble-svg" viewBox="0 0 88 92" width="68" height="72" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="bootPebbleBody" cx="35%" cy="26%" r="72%" fx="30%" fy="22%">
+              <stop offset="0%" stop-color="#FFFFFF"/>
+              <stop offset="52%" stop-color="#F4F1EA"/>
+              <stop offset="88%" stop-color="#D9D3C7"/>
+              <stop offset="100%" stop-color="#EFECE4"/>
+            </radialGradient>
+            <radialGradient id="bootPebbleCrown" cx="34%" cy="26%" r="74%">
+              <stop offset="0%" stop-color="#5EEAD4"/>
+              <stop offset="55%" stop-color="#0F766E"/>
+              <stop offset="100%" stop-color="#115E59"/>
+            </radialGradient>
+            <filter id="bootShadowBlur" x="-40%" y="-60%" width="180%" height="240%">
+              <feGaussianBlur stdDeviation="3.2"/>
+            </filter>
+          </defs>
+          <ellipse class="boot-pebble-shadow" cx="44" cy="80" rx="22" ry="5" fill="#3F3A32" opacity="0.22" filter="url(#bootShadowBlur)"/>
+          <g class="boot-pebble-body">
+            <path d="M18 52 C18 30 28 20 44 20 C60 20 70 30 70 52 C70 67 60 74 44 74 C28 74 18 67 18 52 Z" fill="url(#bootPebbleBody)"/>
+            <ellipse cx="33" cy="32" rx="10" ry="5" transform="rotate(-22 33 32)" fill="#FFFFFF" opacity="0.78"/>
+            <rect x="34" y="13" width="20" height="9" rx="4.5" fill="url(#bootPebbleCrown)"/>
+            <circle cx="35" cy="49" r="3" fill="#1E1E22"/>
+            <circle cx="53" cy="49" r="3" fill="#1E1E22"/>
+            <path d="M39 56 Q44 60 49 56" stroke="#27272A" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+          </g>
+        </svg>
+      </div>
+      <span class="boot-loader-text">불러오는 중</span>
+    </div>
+  </div>
+
   <div class="app-shell">
     <!-- Demo Mode Banner (hidden automatically once Google Cloud or Sheet is connected) -->
     <div class="connect-banner" id="connectBanner" style="display:none;">

@@ -91,13 +91,20 @@
 
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme || 'light');
-    if (window.PebblCharacter) {
+    if (window.PebblCharacter && appData) {
       const growth = PebblCharacter.computeGrowth(appData);
       const vp = document.getElementById('characterViewport');
       if (vp) PebblCharacter.render(vp, currentFinancialState, { size: 128, level: growth.level });
       const roomDlg = document.getElementById('characterRoomDialog');
       if (roomDlg && roomDlg.open && charModalDraft) refreshCharacterRoomUi();
     }
+  }
+
+  function dismissBootLoader() {
+    const el = document.getElementById('bootLoader');
+    if (!el || el.classList.contains('hidden')) return;
+    el.classList.add('hidden');
+    el.setAttribute('aria-hidden', 'true');
   }
 
   function initTheme() {
@@ -323,6 +330,7 @@
       if (!selectedMonth) selectedMonth = data.expenses.monthSummary.month;
       saveLocalCache(data);
       renderAll(data);
+      dismissBootLoader();
       setSyncState(mode === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
       if (forceRefresh) showToast('최신 데이터로 갱신되었습니다.');
 
@@ -332,6 +340,7 @@
       }
     }).catch(function (err) {
       if (reqId !== loadRequestId) return;
+      dismissBootLoader();
       setSyncState('error', err.code === 'PIN_REQUIRED' || err.code === 'INVALID_PIN' ? 'PIN 필요' : '연결 오류');
       showToast(err.message || '불러오기 실패', true);
       if (err.code === 'PIN_REQUIRED' || err.code === 'INVALID_PIN') {
@@ -3181,6 +3190,9 @@
     if (firebaseAuthAttached || !window.PebblFirebase || !window.PebblFirebase.onAuthChange) return;
     firebaseAuthAttached = true;
     window.PebblFirebase.onAuthChange(function (user) {
+      if (window.PebblCharacter && typeof PebblCharacter.syncAuthUser === 'function') {
+        PebblCharacter.syncAuthUser(user);
+      }
       if (!domReady) return;
       refreshCloudAccountUI();
       if (!initialLoadStarted) {
@@ -3190,6 +3202,8 @@
       if (user && JoonAPI.getTransportMode() === 'firebase') {
         if (!appData || !appData.isCloud) {
           loadData(false);
+        } else {
+          renderCompanionStage(appData);
         }
       }
     });
@@ -3204,6 +3218,9 @@
     bindEvents();
     attachFirebaseAuthListener();
     updateConnectionBanner();
+
+    // Safety failsafe so translucent boot overlay can never hang on offline/stalled networks
+    setTimeout(dismissBootLoader, 5000);
 
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       navigator.serviceWorker.register('./sw.js').catch(function () {});
