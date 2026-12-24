@@ -46,9 +46,13 @@
 
   function fmtCompactWon(n) {
     const v = Math.round(Number(n || 0));
+    if (Math.abs(v) >= 100000000) {
+      const eok = v / 100000000;
+      return (Number.isInteger(eok) ? eok.toLocaleString('ko-KR') : Number(eok.toFixed(2)).toLocaleString('ko-KR')) + '억';
+    }
     if (Math.abs(v) >= 10000) {
       const man = v / 10000;
-      return (man % 1 === 0 ? man.toFixed(0) : man.toFixed(1)) + '만';
+      return (man % 1 === 0 ? Math.round(man).toLocaleString('ko-KR') : Number(man.toFixed(1)).toLocaleString('ko-KR')) + '만';
     }
     return v.toLocaleString('ko-KR');
   }
@@ -498,6 +502,23 @@
       '<span><i class="legend-dot seg-isa"></i>보유종목 ' + Math.round((isaAmt / sumAbs) * 100) + '%</span>' +
       '<span><i class="legend-dot seg-cash"></i>현금·CMA ' + Math.round((posOther / sumAbs) * 100) + '%</span>' +
       (absDebt > 0 ? '<span><i class="legend-dot seg-debt"></i>부채 ' + Math.round((absDebt / sumAbs) * 100) + '%</span>' : '');
+
+    const nwGoalWrap = document.getElementById('homeNetWorthGoalWrap');
+    const nwGoal = Math.max(0, Number(t.netWorthGoal || (data.settings && data.settings.netWorthGoal) || 0));
+    if (nwGoalWrap) {
+      if (nwGoal > 0) {
+        const nwPct = Math.max(0, Math.min(100, (t.netWorth / nwGoal) * 100));
+        const nwRem = Math.max(0, nwGoal - t.netWorth);
+        nwGoalWrap.style.display = 'block';
+        document.getElementById('homeNetWorthGoalTarget').textContent = fmtCompactWon(nwGoal) + '원';
+        document.getElementById('homeNetWorthGoalMeta').textContent = t.netWorth >= nwGoal
+          ? '100% 달성'
+          : (nwPct.toFixed(1) + '% · ' + fmtCompactWon(nwRem) + '원 남음');
+        document.getElementById('homeNetWorthGoalBar').style.width = nwPct.toFixed(1) + '%';
+      } else {
+        nwGoalWrap.style.display = 'none';
+      }
+    }
 
     // Weekly Budget
     const wk = data.weeklyDebitSpent;
@@ -1052,27 +1073,70 @@
     });
   }
 
-  /* ---------------- Tab 3: ISA ---------------- */
+  /* ---------------- Tab 3: Holdings (ISA / 연금저축 / IRP / 일반) ---------------- */
+
+  const HOLDING_ACC_LABELS = {
+    isa: 'ISA',
+    pension: '연금저축',
+    irp: 'IRP',
+    general: '일반'
+  };
+  let holdingAccountFilter = 'ALL';
+
+  function holdingAccountLabel(accType) {
+    return HOLDING_ACC_LABELS[accType] || '일반';
+  }
 
   function renderIsaTab(data) {
-    const s = data.isa.summary;
-    const etfs = data.isa.etfs || [];
+    const sAll = data.isa.summary;
+    const allEtfs = (data.isa.etfs || []).map(function (e) {
+      return Object.assign({}, e, { accountType: HOLDING_ACC_LABELS[e.accountType] ? e.accountType : 'general' });
+    });
     const editable = isEditableCustomMode();
     const addHoldBtn = document.getElementById('openAddHoldingBtn');
     const scanHoldBtn = document.getElementById('openIsaScanBtn');
     if (addHoldBtn) addHoldBtn.style.display = editable ? 'inline-block' : 'none';
     if (scanHoldBtn) scanHoldBtn.style.display = editable ? 'inline-block' : 'none';
 
-    document.getElementById('isaTotalEval').textContent = fmtWon(s.totalEval);
-    document.getElementById('isaTotalBuy').textContent = fmtWon(s.totalBuy);
+    const filterRow = document.getElementById('holdingAccountFilterRow');
+    if (filterRow) {
+      const counts = { ALL: allEtfs.length, isa: 0, pension: 0, irp: 0, general: 0 };
+      allEtfs.forEach(function (e) { counts[e.accountType] = (counts[e.accountType] || 0) + 1; });
+      filterRow.querySelectorAll('[data-hold-acc]').forEach(function (btn) {
+        const key = btn.getAttribute('data-hold-acc');
+        btn.classList.toggle('active', key === holdingAccountFilter);
+        const baseLabel = key === 'ALL' ? '전체' : holdingAccountLabel(key);
+        btn.textContent = counts[key] > 0 ? (baseLabel + ' ' + counts[key]) : baseLabel;
+      });
+    }
+
+    const filteredRaw = holdingAccountFilter === 'ALL'
+      ? allEtfs
+      : allEtfs.filter(function (e) { return e.accountType === holdingAccountFilter; });
+
+    const totalEval = filteredRaw.reduce(function (acc, x) { return acc + Number(x.evalAmount || 0); }, 0);
+    const totalBuy = filteredRaw.reduce(function (acc, x) { return acc + Number(x.buyAmount || 0); }, 0);
+    const totalQty = filteredRaw.reduce(function (acc, x) { return acc + Number(x.qty || 0); }, 0);
+    const totalPnl = totalEval - totalBuy;
+    const totalRate = totalBuy > 0 ? totalPnl / totalBuy : 0;
+
+    const etfs = filteredRaw.map(function (e) {
+      return Object.assign({}, e, {
+        weight: totalEval > 0 ? Number(e.evalAmount || 0) / totalEval : 0
+      });
+    });
+    if (highlightedEtfIdx >= etfs.length) highlightedEtfIdx = -1;
+
+    document.getElementById('isaTotalEval').textContent = fmtWon(totalEval);
+    document.getElementById('isaTotalBuy').textContent = fmtWon(totalBuy);
     const pnlEl = document.getElementById('isaTotalPnl');
-    pnlEl.textContent = fmtSignedWon(s.totalProfitLoss);
-    pnlEl.className = s.totalProfitLoss >= 0 ? 'pos' : 'neg';
+    pnlEl.textContent = fmtSignedWon(totalPnl);
+    pnlEl.className = totalPnl >= 0 ? 'pos' : 'neg';
     const rateEl = document.getElementById('isaTotalRate');
-    rateEl.textContent = '(' + fmtPct(s.totalReturnRate) + ')';
-    rateEl.className = s.totalReturnRate >= 0 ? 'pos' : 'neg';
-    document.getElementById('isaQtyBadge').textContent = s.totalQty.toLocaleString('ko-KR') + '주';
-    document.getElementById('isaNoteText').textContent = s.note || '';
+    rateEl.textContent = '(' + fmtPct(totalRate) + ')';
+    rateEl.className = totalRate >= 0 ? 'pos' : 'neg';
+    document.getElementById('isaQtyBadge').textContent = totalQty.toLocaleString('ko-KR') + '주';
+    document.getElementById('isaNoteText').textContent = sAll.note || '';
 
     const r = 52, circ = 2 * Math.PI * r;
     let offset = 0;
@@ -1088,17 +1152,20 @@
       legend += '<div class="donut-legend-row ' + (isHi ? 'active' : '') + '" data-etf-idx="' + i + '"><div style="display:flex;align-items:center;gap:7px;min-width:0;"><span class="legend-dot" style="background:' + col + ';flex-shrink:0;"></span><span style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(etf.name) + '</span></div><span class="num" style="font-weight:700;color:var(--ink-sub);">' + (w * 100).toFixed(1) + '%</span></div>';
     });
     document.getElementById('isaDonutSvg').innerHTML = circles;
-    document.getElementById('isaDonutLegend').innerHTML = legend || '<div class="tile-meta">종목을 추가하면 비중이 표시됩니다.</div>';
+    document.getElementById('isaDonutLegend').innerHTML = legend || '<div class="tile-meta">해당 계좌에 등록된 종목이 없습니다.</div>';
     if (highlightedEtfIdx >= 0 && etfs[highlightedEtfIdx]) {
       document.getElementById('donutCenterLabel').textContent = etfs[highlightedEtfIdx].ticker || '비중';
       document.getElementById('donutCenterVal').textContent = (etfs[highlightedEtfIdx].weight * 100).toFixed(1) + '%';
     } else {
-      document.getElementById('donutCenterLabel').textContent = '보유 종목';
+      document.getElementById('donutCenterLabel').textContent = holdingAccountFilter === 'ALL' ? '보유 종목' : holdingAccountLabel(holdingAccountFilter);
       document.getElementById('donutCenterVal').textContent = etfs.length + '종';
     }
 
     if (!etfs.length) {
-      document.getElementById('etfCardList').innerHTML = '<div class="empty-state">보유 중인 종목이 없습니다. [스크린샷 스캔] 또는 [+ 종목 추가]로 포트폴리오를 채워 보세요.</div>';
+      const emptyMsg = holdingAccountFilter === 'ALL'
+        ? '보유 중인 종목이 없습니다. [스크린샷 스캔] 또는 [+ 종목 추가]로 포트폴리오를 채워 보세요.'
+        : (holdingAccountLabel(holdingAccountFilter) + ' 계좌에 등록된 종목이 없습니다. [+ 종목 추가]로 추가해 보세요.');
+      document.getElementById('etfCardList').innerHTML = '<div class="empty-state">' + esc(emptyMsg) + '</div>';
       return;
     }
 
@@ -1107,10 +1174,12 @@
       const wPct = (etf.weight * 100).toFixed(1);
       const col = DONUT_COLORS[i % DONUT_COLORS.length];
       const holdId = esc(String(etf.id || ('etf_' + (i + 1))));
+      const accCls = 'acc-' + etf.accountType;
+      const accBadge = '<span class="etf-acc-pill ' + accCls + '">' + esc(holdingAccountLabel(etf.accountType)) + '</span>';
       return '<div class="etf-row ' + (highlightedEtfIdx === i ? 'highlighted' : '') + '" data-etf-idx="' + i + '">' +
         '<div class="etf-row-left">' +
           '<div class="etf-name"><span class="legend-dot" style="background:' + col + ';"></span>' + esc(etf.name) + '</div>' +
-          '<div class="etf-sub num">' + (etf.ticker ? esc(etf.ticker) + ' · ' : '') + etf.qty.toLocaleString('ko-KR') + '주 · 비중 ' + wPct + '%</div>' +
+          '<div class="etf-sub num">' + accBadge + (etf.ticker ? esc(etf.ticker) + ' · ' : '') + etf.qty.toLocaleString('ko-KR') + '주 · 비중 ' + wPct + '%</div>' +
           '<div class="etf-prices num">현재 ' + fmtWon(etf.currentPrice) + ' · 평단 ' + fmtWon(etf.avgPrice) + '</div>' +
         '</div>' +
         '<div class="etf-row-right num">' +
@@ -1152,9 +1221,20 @@
 
     const isaRowHtml = (data.isa && data.isa.summary) ? (function () {
       const s = data.isa.summary;
-      const cnt = (data.isa.etfs || []).length;
+      const list = data.isa.etfs || [];
+      const cnt = list.length;
       const pCls = (s.totalProfitLoss || 0) >= 0 ? 'pos' : 'neg';
-      return '<div class="acc-row" data-open-isa="1"><div style="flex:1;min-width:0;"><div class="tx-title">보유 종목 계좌</div><div class="pay-note num">보유 ' + cnt + '종 · <span class="' + pCls + '">' + fmtPct(s.totalReturnRate) + '</span> · 탭하여 상세 보기</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num">' + fmtWon(s.totalEval) + '</div><span class="acc-chevron" aria-hidden="true">›</span></div></div>';
+      const byAcc = {};
+      list.forEach(function (x) {
+        const k = HOLDING_ACC_LABELS[x.accountType] ? x.accountType : 'general';
+        byAcc[k] = (byAcc[k] || 0) + 1;
+      });
+      const accSummary = ['isa', 'pension', 'irp', 'general']
+        .filter(function (k) { return byAcc[k] > 0; })
+        .map(function (k) { return holdingAccountLabel(k) + ' ' + byAcc[k]; })
+        .join(' · ');
+      const countText = accSummary || ('보유 ' + cnt + '종');
+      return '<div class="acc-row" data-open-isa="1"><div style="flex:1;min-width:0;"><div class="tx-title">보유 종목 계좌</div><div class="pay-note num">' + esc(countText) + ' · <span class="' + pCls + '">' + fmtPct(s.totalReturnRate) + '</span></div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tx-amt num">' + fmtWon(s.totalEval) + '</div><span class="acc-chevron" aria-hidden="true">›</span></div></div>';
     })() : '';
 
     const accRowsHtml = (data.accounts || []).map(function (acc) {
@@ -1502,14 +1582,26 @@
     saveBtn.disabled = !checked.length;
     saveBtn.textContent = checked.length + '종 한 번에 반영';
 
+    const accOpts = [
+      { v: 'isa', l: 'ISA' },
+      { v: 'pension', l: '연금저축' },
+      { v: 'irp', l: 'IRP' },
+      { v: 'general', l: '일반 주식' }
+    ];
+
     document.getElementById('isaScanReviewList').innerHTML = isaScanDraftItems.map(function (it, i) {
       const badge = it.isUpdate
         ? '<span class="scan-badge update">기존 업데이트</span>'
         : '<span class="scan-badge">신규 추가</span>';
+      const curAcc = HOLDING_ACC_LABELS[it.accountType] ? it.accountType : 'general';
+      const accSelHtml = '<select class="isa-scan-acc-sel" aria-label="계좌 구분">' + accOpts.map(function (o) {
+        return '<option value="' + o.v + '" ' + (curAcc === o.v ? 'selected' : '') + '>' + o.l + '</option>';
+      }).join('') + '</select>';
       return '<div class="sms-item-card ' + (it.checked ? '' : 'unchecked') + '" data-isa-scan-idx="' + i + '">' +
         '<div class="sms-item-top">' +
           '<input type="checkbox" class="isa-scan-chk" ' + (it.checked ? 'checked' : '') + '>' +
           badge +
+          accSelHtml +
         '</div>' +
         '<div class="sms-edit-grid">' +
           '<input type="text" class="isa-scan-name" value="' + esc(it.name) + '" placeholder="종목명">' +
@@ -1584,6 +1676,11 @@
     const found = holdingId ? etfs.find(function (x) { return String(x.id) === String(holdingId); }) : null;
     document.getElementById('holdingSheetTitle').textContent = found ? '종목 수정' : '종목 추가';
     document.getElementById('editHoldingId').value = found ? String(found.id) : '';
+    const accEl = document.getElementById('editHoldingAccount');
+    if (accEl) {
+      const defAcc = holdingAccountFilter !== 'ALL' ? holdingAccountFilter : 'isa';
+      accEl.value = found ? (HOLDING_ACC_LABELS[found.accountType] ? found.accountType : 'general') : defAcc;
+    }
     document.getElementById('editHoldingName').value = found ? (found.name || '') : '';
     document.getElementById('editHoldingTicker').value = found ? (found.ticker || '') : '';
     document.getElementById('editHoldingQty').value = found ? String(found.qty || 0) : '';
@@ -1660,6 +1757,10 @@
 
   function formatShortMan(n) {
     const v = Number(n || 0);
+    if (v >= 100000000) {
+      const eok = v / 100000000;
+      return (Number.isInteger(eok) ? eok.toLocaleString('ko-KR') : Number(eok.toFixed(2)).toLocaleString('ko-KR')) + '억';
+    }
     if (v >= 10000) {
       const m = v / 10000;
       return (Number.isInteger(m) ? m.toLocaleString('ko-KR') : m.toFixed(1)) + '만';
@@ -1729,9 +1830,19 @@
     });
   }
 
+  function syncNetWorthGoalQuickChips() {
+    const el = document.getElementById('setNetWorthGoal');
+    const cur = el ? parseDigits(el.value) : 0;
+    document.querySelectorAll('#netWorthGoalQuickStrip .s-quick-chip').forEach(function (btn) {
+      btn.classList.toggle('active', Number(btn.getAttribute('data-set-val')) === cur);
+    });
+  }
+
   function refreshSettingsMenuSummaries() {
     const w = parseDigits(document.getElementById('setWeeklyLimit').value) || 150000;
-    const pd = Number(document.getElementById('setPaydayDay').value || 24);
+    const pd = Number(document.getElementById('setPaydayDay').value || 25);
+    const nwGoalEl = document.getElementById('setNetWorthGoal');
+    const nwGoal = nwGoalEl ? parseDigits(nwGoalEl.value) : 0;
     const cma = parseDigits(document.getElementById('setCmaGoal').value) || 3000000;
     const rev = parseDigits(document.getElementById('setRevThresh').value) || 2000000;
     const ct = parseDigits(document.getElementById('setCardTarget').value) || 300000;
@@ -1745,7 +1856,11 @@
     if (elGoals) {
       const trackDebtEl = document.getElementById('setTrackDebt');
       const trackOn = trackDebtEl ? !!trackDebtEl.checked : isDebtTrackingActive(appData);
-      elGoals.textContent = trackOn ? ('비상금 ' + formatShortMan(cma) + ' · 부채 ON') : ('비상금 ' + formatShortMan(cma));
+      const parts = [];
+      if (nwGoal > 0) parts.push('순자산 ' + formatShortMan(nwGoal));
+      parts.push('비상금 ' + formatShortMan(cma));
+      if (trackOn && parts.length < 2) parts.push('부채 ON');
+      elGoals.textContent = parts.join(' · ');
     }
     const elCards = document.getElementById('sMenuValCards');
     if (elCards) {
@@ -1777,6 +1892,7 @@
     if (backBtn) backBtn.style.display = target === 'menu' ? 'none' : 'inline-flex';
     if (target === 'menu') refreshSettingsMenuSummaries();
     if (target === 'budget') syncWeeklyQuickChips();
+    if (target === 'goals') syncNetWorthGoalQuickChips();
     const sheet = document.querySelector('#settingsModal .sheet');
     if (sheet) sheet.scrollTop = 0;
   }
@@ -1794,6 +1910,12 @@
     document.getElementById('setPaydayDay').value = s.paydayDay;
     const paydayAdvCb = document.getElementById('setPaydayAdvance');
     if (paydayAdvCb) paydayAdvCb.checked = s.paydayAdvanceOnHoliday !== false;
+    const nwGoalEl = document.getElementById('setNetWorthGoal');
+    if (nwGoalEl) {
+      const nwVal = Math.max(0, Math.round(Number(s.netWorthGoal || 0)));
+      nwGoalEl.value = nwVal > 0 ? nwVal.toLocaleString('ko-KR') : '';
+    }
+    syncNetWorthGoalQuickChips();
     document.getElementById('setCmaGoal').value = Math.round(Number(s.cmaGoal || 3000000)).toLocaleString('ko-KR');
     document.getElementById('setCmaAdd').value = Math.round(Number(s.cmaPlannedAdd || 0)).toLocaleString('ko-KR');
     const trackCb = document.getElementById('setTrackDebt');
@@ -2781,9 +2903,14 @@
             return;
           }
           const existing = (appData && appData.isa && appData.isa.etfs) ? appData.isa.etfs : [];
+          const defaultScanAcc = holdingAccountFilter !== 'ALL' ? holdingAccountFilter : 'isa';
+          const batchAccEl = document.getElementById('isaScanBatchAccount');
+          if (batchAccEl) batchAccEl.value = defaultScanAcc;
           isaScanDraftItems = rawHoldings.map(function (h) {
             const normName = String(h.name || '').replace(/\s+/g, '').toLowerCase();
             const matched = existing.find(function (ex) {
+              const exAcc = HOLDING_ACC_LABELS[ex.accountType] ? ex.accountType : 'general';
+              if (exAcc !== defaultScanAcc) return false;
               if (h.ticker && ex.ticker && String(ex.ticker).toLowerCase() === String(h.ticker).toLowerCase()) return true;
               return String(ex.name || '').replace(/\s+/g, '').toLowerCase() === normName;
             });
@@ -2791,6 +2918,7 @@
               checked: true,
               id: matched ? matched.id : undefined,
               isUpdate: !!matched,
+              accountType: defaultScanAcc,
               name: h.name,
               ticker: h.ticker || (matched ? matched.ticker : ''),
               qty: h.qty,
@@ -2820,14 +2948,36 @@
         document.getElementById('isaScanStepUpload').style.display = 'block';
       });
     }
+    const isaScanBatchAccount = document.getElementById('isaScanBatchAccount');
+    if (isaScanBatchAccount) {
+      isaScanBatchAccount.addEventListener('change', function () {
+        const nextAcc = isaScanBatchAccount.value;
+        const existing = (appData && appData.isa && appData.isa.etfs) ? appData.isa.etfs : [];
+        isaScanDraftItems.forEach(function (it) {
+          it.accountType = nextAcc;
+          const normName = String(it.name || '').replace(/\s+/g, '').toLowerCase();
+          const matched = existing.find(function (ex) {
+            const exAcc = HOLDING_ACC_LABELS[ex.accountType] ? ex.accountType : 'general';
+            if (exAcc !== nextAcc) return false;
+            if (it.ticker && ex.ticker && String(ex.ticker).toLowerCase() === String(it.ticker).toLowerCase()) return true;
+            return String(ex.name || '').replace(/\s+/g, '').toLowerCase() === normName;
+          });
+          it.id = matched ? matched.id : undefined;
+          it.isUpdate = !!matched;
+        });
+        renderIsaScanReview();
+      });
+    }
     const isaScanReviewList = document.getElementById('isaScanReviewList');
     if (isaScanReviewList) {
-      isaScanReviewList.addEventListener('input', function (e) {
+      function syncIsaScanCard(e) {
         const card = e.target.closest('[data-isa-scan-idx]');
         if (!card) return;
         const it = isaScanDraftItems[Number(card.getAttribute('data-isa-scan-idx'))];
         if (!it) return;
         it.checked = card.querySelector('.isa-scan-chk').checked;
+        const accSel = card.querySelector('.isa-scan-acc-sel');
+        if (accSel) it.accountType = accSel.value;
         it.name = card.querySelector('.isa-scan-name').value.trim();
         it.ticker = card.querySelector('.isa-scan-ticker').value.trim();
         it.qty = Number(card.querySelector('.isa-scan-qty').value || 0);
@@ -2840,7 +2990,9 @@
         const saveBtn = document.getElementById('isaScanSaveAllBtn');
         saveBtn.disabled = !checked.length;
         saveBtn.textContent = checked.length + '종 한 번에 반영';
-      });
+      }
+      isaScanReviewList.addEventListener('input', syncIsaScanCard);
+      isaScanReviewList.addEventListener('change', syncIsaScanCard);
     }
     const isaScanSaveAllBtn = document.getElementById('isaScanSaveAllBtn');
     if (isaScanSaveAllBtn) {
@@ -2997,6 +3149,17 @@
     document.getElementById('isaDonutLegend').addEventListener('click', handleEtfSelect);
     document.getElementById('etfCardList').addEventListener('click', handleEtfSelect);
 
+    const holdAccFilterRow = document.getElementById('holdingAccountFilterRow');
+    if (holdAccFilterRow) {
+      holdAccFilterRow.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-hold-acc]');
+        if (!btn || !appData) return;
+        holdingAccountFilter = btn.getAttribute('data-hold-acc') || 'ALL';
+        highlightedEtfIdx = -1;
+        renderIsaTab(appData);
+      });
+    }
+
     const openAddHoldingBtn = document.getElementById('openAddHoldingBtn');
     if (openAddHoldingBtn) {
       openAddHoldingBtn.addEventListener('click', function () { openHoldingModal(null); });
@@ -3011,6 +3174,8 @@
       holdingForm.addEventListener('submit', function (e) {
         e.preventDefault();
         const id = document.getElementById('editHoldingId').value;
+        const accEl = document.getElementById('editHoldingAccount');
+        const accountType = (accEl && HOLDING_ACC_LABELS[accEl.value]) ? accEl.value : 'general';
         const name = document.getElementById('editHoldingName').value.trim();
         const ticker = document.getElementById('editHoldingTicker').value.trim();
         const qty = Number(document.getElementById('editHoldingQty').value || 0);
@@ -3022,7 +3187,7 @@
         }
         closeModal('holdingModal');
         setSyncState('syncing', '종목 저장 중');
-        JoonAPI.invoke('saveHolding', [{ id: id || undefined, name: name, ticker: ticker, qty: qty, avgPrice: avgPrice, currentPrice: currentPrice }]).then(function (data) {
+        JoonAPI.invoke('saveHolding', [{ id: id || undefined, accountType: accountType, name: name, ticker: ticker, qty: qty, avgPrice: avgPrice, currentPrice: currentPrice }]).then(function (data) {
           appData = data; saveLocalCache(data); renderAll(data);
           setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
           showToast(id ? '종목 정보가 수정되었습니다.' : '새 종목이 포트폴리오에 추가되었습니다.');
@@ -3161,10 +3326,23 @@
         syncWeeklyQuickChips();
       }
     });
+    const nwQuickStrip = document.getElementById('netWorthGoalQuickStrip');
+    if (nwQuickStrip) {
+      nwQuickStrip.addEventListener('click', function (e) {
+        const chip = e.target.closest('[data-set-target]');
+        if (!chip) return;
+        const target = document.getElementById(chip.getAttribute('data-set-target'));
+        if (target) {
+          target.value = Number(chip.getAttribute('data-set-val')).toLocaleString('ko-KR');
+          syncNetWorthGoalQuickChips();
+        }
+      });
+    }
     document.getElementById('settingsForm').addEventListener('input', function (e) {
       if (e.target.matches('[data-comma="1"]')) {
         formatCommaInput(e.target);
         if (e.target.id === 'setWeeklyLimit') syncWeeklyQuickChips();
+        if (e.target.id === 'setNetWorthGoal') syncNetWorthGoalQuickChips();
       }
     });
     const setTrackDebtEl = document.getElementById('setTrackDebt');
@@ -3231,10 +3409,13 @@
       const paydayAdvChecked = !!(document.getElementById('setPaydayAdvance') && document.getElementById('setPaydayAdvance').checked);
       const defaultCardTarget = parseDigits(document.getElementById('setCardTarget').value) || 300000;
       const trackDebtChecked = !!(document.getElementById('setTrackDebt') && document.getElementById('setTrackDebt').checked);
+      const nwGoalEl = document.getElementById('setNetWorthGoal');
+      const netWorthGoalVal = nwGoalEl ? Math.min(100000000000, Math.max(0, parseDigits(nwGoalEl.value))) : 0;
       const payload = Object.assign({}, appData.settings, {
         weeklyDebitLimit: parseDigits(document.getElementById('setWeeklyLimit').value) || 150000,
         paydayDay: pd,
         paydayAdvanceOnHoliday: paydayAdvChecked,
+        netWorthGoal: netWorthGoalVal,
         cmaGoal: parseDigits(document.getElementById('setCmaGoal').value) || 3000000,
         cmaPlannedAdd: parseDigits(document.getElementById('setCmaAdd').value),
         trackDebt: trackDebtChecked,

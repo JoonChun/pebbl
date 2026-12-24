@@ -9,7 +9,7 @@
 
   const API_URL_KEY = 'pebbl_api_url_v1';
   const API_PIN_KEY = 'pebbl_api_pin_v1';
-  const DEMO_STATE_KEY = 'pebbl_demo_state_v2';
+  const DEMO_STATE_KEY = 'pebbl_demo_state_v3';
   const MODE_PREF_KEY = 'pebbl_mode_pref_v1';
   const LEGACY_URL_KEYS = ['chagok_api_url_v1', 'joonmoney_api_url_v4'];
   const LEGACY_PIN_KEYS = ['chagok_api_pin_v1', 'joonmoney_api_pin_v4'];
@@ -154,6 +154,7 @@
       nextRow: 50,
       settings: {
         weeklyDebitLimit: 150000,
+        netWorthGoal: 30000000,
         cmaGoal: 3000000,
         cmaPlannedAdd: 200000,
         paydayDay: 25,
@@ -212,9 +213,9 @@
         { rowIndex: 17, name: '적금 통장', amount: 2400000, note: '매월 20만 원 납입', accountType: 'saving', isDebt: false, isCma: false }
       ],
       etfs: [
-        { id: 'etf_1', name: 'S&P500 ETF', ticker: '360750', qty: 50, avgPrice: 19000, buyAmount: 950000, currentPrice: 20500, evalAmount: 1025000, profitLoss: 75000, returnRate: 75000 / 950000, weight: 0.374 },
-        { id: 'etf_2', name: '나스닥100 ETF', ticker: '133690', qty: 10, avgPrice: 115000, buyAmount: 1150000, currentPrice: 122000, evalAmount: 1220000, profitLoss: 70000, returnRate: 70000 / 1150000, weight: 0.445 },
-        { id: 'etf_3', name: '미국배당 ETF', ticker: '402970', qty: 40, avgPrice: 12000, buyAmount: 480000, currentPrice: 12400, evalAmount: 496000, profitLoss: 16000, returnRate: 16000 / 480000, weight: 0.181 }
+        { id: 'etf_1', name: 'S&P500 ETF', ticker: '360750', accountType: 'isa', qty: 50, avgPrice: 19000, buyAmount: 950000, currentPrice: 20500, evalAmount: 1025000, profitLoss: 75000, returnRate: 75000 / 950000, weight: 0.374 },
+        { id: 'etf_2', name: '나스닥100 ETF', ticker: '133690', accountType: 'pension', qty: 10, avgPrice: 115000, buyAmount: 1150000, currentPrice: 122000, evalAmount: 1220000, profitLoss: 70000, returnRate: 70000 / 1150000, weight: 0.445 },
+        { id: 'etf_3', name: '미국배당 ETF', ticker: '402970', accountType: 'general', qty: 40, avgPrice: 12000, buyAmount: 480000, currentPrice: 12400, evalAmount: 496000, profitLoss: 16000, returnRate: 16000 / 480000, weight: 0.181 }
       ],
       entries: [
         { rowIndex: 10, date: today, category: '변동 생활비', item: '점심 식사', amount: 10000, memo: '식당', paymentMethod: '체크/생활비' },
@@ -246,6 +247,7 @@
   let demoState = (function () {
     try {
       localStorage.removeItem('pebbl_demo_state_v1');
+      localStorage.removeItem('pebbl_demo_state_v2');
       const raw = localStorage.getItem(DEMO_STATE_KEY);
       if (raw) return JSON.parse(raw);
     } catch (e) {}
@@ -503,9 +505,11 @@
     const isaBuy = rawEtfs.reduce(function (acc, x) { return acc + Number(x.buyAmount || 0); }, 0);
     const isaQty = rawEtfs.reduce(function (acc, x) { return acc + Number(x.qty || 0); }, 0);
     const isaPnl = isaEval - isaBuy;
+    const validHoldAcc = { isa: true, pension: true, irp: true, general: true };
     const normalizedEtfs = rawEtfs.map(function (x, idx) {
       return Object.assign({}, x, {
         id: x.id || ('etf_' + (idx + 1)),
+        accountType: validHoldAcc[x.accountType] ? x.accountType : 'general',
         weight: isaEval > 0 ? Number(x.evalAmount || 0) / isaEval : 0
       });
     });
@@ -560,6 +564,7 @@
         otherSubtotal: otherSub,
         isaLinkedTotal: isaEval,
         netWorth: isaEval + otherSub,
+        netWorthGoal: Math.max(0, Number(s.netWorthGoal || 0)),
         cmaBalance: cmaBalance,
         cmaPlannedAdd: Number(s.cmaPlannedAdd || 0),
         cmaGoal: Number(s.cmaGoal || 3000000),
@@ -582,15 +587,33 @@
         totalRecordCount: items.length,
         items: items
       },
-      payday: {
-        title: '월급날 분배 계획 (매월 ' + Number(s.paydayDay || 25) + '일' + (s.paydayAdvanceOnHoliday !== false ? ' · 휴일 앞당김' : '') + ')',
-        items: paydayItems,
-        normalTitle: '목표 저축 플랜',
-        normalSavings: [
+      payday: (function () {
+        const nwGoal = Math.max(0, Number(s.netWorthGoal || 0));
+        const nwNow = isaEval + otherSub;
+        const normalList = [];
+        if (nwGoal > 0) {
+          const nwPct = Math.max(0, Math.min(100, (nwNow / nwGoal) * 100));
+          const nwRem = Math.max(0, nwGoal - nwNow);
+          const remText = nwRem >= 10000
+            ? (Math.round(nwRem / 10000).toLocaleString('ko-KR') + '만 원 남음')
+            : (Math.round(nwRem).toLocaleString('ko-KR') + '원 남음');
+          normalList.push({
+            label: '총 순자산 목표',
+            amount: nwGoal,
+            note: nwNow >= nwGoal ? '100% 목표 달성' : (nwPct.toFixed(1) + '% 달성 · ' + remText)
+          });
+        }
+        normalList.push(
           { label: 'CMA 비상금 목표', amount: Number(s.cmaGoal || 3000000), note: '현재 ' + Math.round(cmaBalance / 10000) + '만 원 달성' },
           { label: '월 비상금 적립 목표', amount: Number(s.cmaPlannedAdd || 0), note: '매월 ' + Number(s.paydayDay || 25) + '일' }
-        ]
-      }
+        );
+        return {
+          title: '월급날 분배 계획 (매월 ' + Number(s.paydayDay || 25) + '일' + (s.paydayAdvanceOnHoliday !== false ? ' · 휴일 앞당김' : '') + ')',
+          items: paydayItems,
+          normalTitle: '목표 저축 플랜',
+          normalSavings: normalList
+        };
+      })()
     };
   }
 
@@ -654,29 +677,39 @@
           persistDemo();
         } else if (action === 'saveHolding') {
           const h = args[0] || {};
+          const validAcc = { isa: true, pension: true, irp: true, general: true };
+          const accType = validAcc[h.accountType] ? h.accountType : 'general';
           const qty = Math.max(0, Number(h.qty || 0));
           const avg = Math.max(0, Number(h.avgPrice || 0));
           const cur = Math.max(0, Number(h.currentPrice || avg));
           const buy = qty * avg, ev = qty * cur, pnl = ev - buy;
-          const obj = { id: h.id || ('etf_' + Date.now()), ticker: h.ticker || '', name: h.name || '', qty: qty, avgPrice: avg, currentPrice: cur, buyAmount: buy, evalAmount: ev, profitLoss: pnl, returnRate: buy > 0 ? pnl / buy : 0, weight: 0 };
-          const idx = demoState.etfs.findIndex(function (x) { return (x.id && x.id === h.id) || (h.ticker && x.ticker === h.ticker && !h.id); });
+          const obj = { id: h.id || ('etf_' + Date.now()), ticker: h.ticker || '', name: h.name || '', accountType: accType, qty: qty, avgPrice: avg, currentPrice: cur, buyAmount: buy, evalAmount: ev, profitLoss: pnl, returnRate: buy > 0 ? pnl / buy : 0, weight: 0 };
+          const idx = demoState.etfs.findIndex(function (x) {
+            if (h.id && x.id === h.id) return true;
+            const xAcc = validAcc[x.accountType] ? x.accountType : 'general';
+            return !h.id && xAcc === accType && h.ticker && x.ticker === h.ticker;
+          });
           if (idx >= 0) demoState.etfs[idx] = obj;
           else demoState.etfs.push(obj);
           persistDemo();
         } else if (action === 'batchSaveHoldings') {
+          const validAcc = { isa: true, pension: true, irp: true, general: true };
           (args[0] || []).forEach(function (h, i) {
             if (!h || !h.name) return;
+            const accType = validAcc[h.accountType] ? h.accountType : 'general';
             const qty = Math.max(0, Number(h.qty || 0));
             const avg = Math.max(0, Number(h.avgPrice || 0));
             const cur = Math.max(0, Number(h.currentPrice || avg));
             const buy = qty * avg, ev = qty * cur, pnl = ev - buy;
             const normName = String(h.name).replace(/\s+/g, '').toLowerCase();
             const idx = demoState.etfs.findIndex(function (x) {
-              return (h.id && x.id === h.id) ||
-                (h.ticker && x.ticker && String(x.ticker).toLowerCase() === String(h.ticker).toLowerCase()) ||
+              if (h.id && x.id === h.id) return true;
+              const xAcc = validAcc[x.accountType] ? x.accountType : 'general';
+              if (xAcc !== accType) return false;
+              return (h.ticker && x.ticker && String(x.ticker).toLowerCase() === String(h.ticker).toLowerCase()) ||
                 (String(x.name || '').replace(/\s+/g, '').toLowerCase() === normName);
             });
-            const obj = { id: (idx >= 0 ? demoState.etfs[idx].id : (h.id || ('etf_' + Date.now() + '_' + i))), ticker: h.ticker || (idx >= 0 ? demoState.etfs[idx].ticker : ''), name: h.name, qty: qty, avgPrice: avg, currentPrice: cur, buyAmount: buy, evalAmount: ev, profitLoss: pnl, returnRate: buy > 0 ? pnl / buy : 0, weight: 0 };
+            const obj = { id: (idx >= 0 ? demoState.etfs[idx].id : (h.id || ('etf_' + Date.now() + '_' + i))), ticker: h.ticker || (idx >= 0 ? demoState.etfs[idx].ticker : ''), name: h.name, accountType: accType, qty: qty, avgPrice: avg, currentPrice: cur, buyAmount: buy, evalAmount: ev, profitLoss: pnl, returnRate: buy > 0 ? pnl / buy : 0, weight: 0 };
             if (idx >= 0) demoState.etfs[idx] = obj;
             else demoState.etfs.push(obj);
           });

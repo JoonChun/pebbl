@@ -2765,6 +2765,96 @@ dialog.month-picker-dialog::backdrop {
   color: var(--ink-muted);
 }
 
+/* Home Net Worth Goal Progress (Open Canvas) */
+.nw-goal-wrap {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.nw-goal-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.nw-goal-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-sub);
+}
+.nw-goal-label strong {
+  color: var(--ink);
+  font-weight: 700;
+  margin-left: 3px;
+}
+.nw-goal-meta {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* Holdings Account Grouping & Badges */
+.holding-filter-row {
+  margin-top: 12px;
+  margin-bottom: 0;
+}
+.etf-acc-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  margin-right: 5px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--bg-recessed);
+  color: var(--ink-sub);
+  vertical-align: middle;
+}
+.etf-acc-pill.acc-isa {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.etf-acc-pill.acc-pension,
+.etf-acc-pill.acc-irp {
+  background: var(--save-soft, #EDF2F7);
+  color: var(--save, #3B6080);
+}
+.isa-scan-acc-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-sub);
+}
+.isa-scan-acc-bar select {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+}
+.isa-scan-acc-sel {
+  margin-left: auto;
+  padding: 3px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: inherit;
+}
+
 @media (max-width: 420px) {
   .hero-kpi { font-size: 27px; }
   .tile-val { font-size: 16px; }

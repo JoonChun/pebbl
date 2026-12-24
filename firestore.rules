@@ -36,6 +36,7 @@ rules_version = '2';
 //     qty: number (required, 0..1000000000)
 //     avgPrice: number (required, 0..10000000000)
 //     currentPrice: number (required, 0..10000000000)
+//     accountType: string (optional, 'isa' | 'pension' | 'irp' | 'general')
 //     updatedAt: string (required, 10..40)
 //
 // Access Matrix (Strict Single-Owner Isolation, No Cross-User Discovery):
@@ -80,6 +81,7 @@ service cloud.firestore {
           'weeklyDebitLimit',
           'paydayDay',
           'paydayAdvanceOnHoliday',
+          'netWorthGoal',
           'cmaGoal',
           'cmaPlannedAdd',
           'trackDebt',
@@ -98,6 +100,7 @@ service cloud.firestore {
         && (!('weeklyDebitLimit' in s) || (s.weeklyDebitLimit is number && s.weeklyDebitLimit >= 0 && s.weeklyDebitLimit <= 1000000000))
         && (!('paydayDay' in s) || (s.paydayDay is int && s.paydayDay >= 1 && s.paydayDay <= 31))
         && (!('paydayAdvanceOnHoliday' in s) || s.paydayAdvanceOnHoliday is bool)
+        && (!('netWorthGoal' in s) || (s.netWorthGoal is number && s.netWorthGoal >= 0 && s.netWorthGoal <= 100000000000))
         && (!('cmaGoal' in s) || (s.cmaGoal is number && s.cmaGoal >= 0 && s.cmaGoal <= 10000000000))
         && (!('cmaPlannedAdd' in s) || (s.cmaPlannedAdd is number && s.cmaPlannedAdd >= 0 && s.cmaPlannedAdd <= 1000000000))
         && (!('trackDebt' in s) || s.trackDebt is bool)
@@ -178,7 +181,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'ticker', 'name', 'qty',
-          'avgPrice', 'currentPrice', 'updatedAt'
+          'avgPrice', 'currentPrice', 'accountType', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
         && data.ticker is string && data.ticker.size() <= 24
@@ -186,6 +189,7 @@ service cloud.firestore {
         && data.qty is number && data.qty >= 0 && data.qty <= 1000000000
         && data.avgPrice is number && data.avgPrice >= 0 && data.avgPrice <= 10000000000
         && data.currentPrice is number && data.currentPrice >= 0 && data.currentPrice <= 10000000000
+        && (!('accountType' in data) || data.accountType in ['isa', 'pension', 'irp', 'general'])
         && isValidIsoTimestamp(data.updatedAt);
     }
 

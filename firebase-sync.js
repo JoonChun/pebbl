@@ -74,6 +74,7 @@ function defaultSettings() {
     weeklyDebitLimit: 150000,
     paydayDay: 25,
     paydayAdvanceOnHoliday: true,
+    netWorthGoal: 0,
     cmaGoal: 3000000,
     cmaPlannedAdd: 300000,
     trackDebt: false,
@@ -125,6 +126,9 @@ function buildDashboardFromState(workspace, txDocs, accDocs, holdDocs) {
       };
     });
 
+  const VALID_HOLDING_ACC = { isa: true, pension: true, irp: true, general: true };
+  const normHoldAcc = (v) => (VALID_HOLDING_ACC[v] ? v : 'general');
+
   const etfs = holdDocs
     .slice()
     .map((h) => {
@@ -138,6 +142,7 @@ function buildDashboardFromState(workspace, txDocs, accDocs, holdDocs) {
         id: h.id,
         ticker: h.ticker || '',
         name: h.name || '',
+        accountType: normHoldAcc(h.accountType),
         qty: q,
         avgPrice: avg,
         currentPrice: cur,
@@ -538,6 +543,11 @@ async function deleteAccount(accountId) {
   return fetchDashboardData();
 }
 
+const VALID_HOLDING_ACCOUNTS = { isa: true, pension: true, irp: true, general: true };
+function sanitizeHoldingAccountType(v) {
+  return VALID_HOLDING_ACCOUNTS[v] ? v : 'general';
+}
+
 async function saveHolding(h) {
   await init();
   if (!currentUser) throw new Error('로그인이 필요합니다.');
@@ -546,6 +556,7 @@ async function saveHolding(h) {
     ownerId: uid,
     ticker: String(h.ticker || '').trim().slice(0, 24),
     name: String(h.name || '').trim().slice(0, 100),
+    accountType: sanitizeHoldingAccountType(h.accountType),
     qty: Math.max(0, Number(h.qty || 0)),
     avgPrice: Math.max(0, Number(h.avgPrice || 0)),
     currentPrice: Math.max(0, Number(h.currentPrice || h.avgPrice || 0)),
@@ -575,9 +586,12 @@ async function batchSaveHoldings(holdingsList) {
   list.forEach((h) => {
     const cleanName = String(h.name || '').trim().slice(0, 100);
     const cleanTicker = String(h.ticker || '').trim().slice(0, 24);
+    const cleanAcc = sanitizeHoldingAccountType(h.accountType);
     const normName = cleanName.replace(/\s+/g, '').toLowerCase();
     const matched = existing.find((ex) => {
       if (h.id && ex.id === String(h.id)) return true;
+      const exAcc = sanitizeHoldingAccountType(ex.accountType);
+      if (exAcc !== cleanAcc) return false;
       if (cleanTicker && ex.ticker && String(ex.ticker).toLowerCase() === cleanTicker.toLowerCase()) return true;
       return String(ex.name || '').replace(/\s+/g, '').toLowerCase() === normName;
     });
@@ -588,6 +602,7 @@ async function batchSaveHoldings(holdingsList) {
       ownerId: uid,
       ticker: cleanTicker || (matched ? String(matched.ticker || '').slice(0, 24) : ''),
       name: cleanName,
+      accountType: cleanAcc,
       qty: Math.max(0, Number(h.qty || 0)),
       avgPrice: avgPrice,
       currentPrice: currentPrice,
