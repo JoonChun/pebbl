@@ -209,6 +209,50 @@ async function resolveTickerByName(name) {
   return resolved;
 }
 
+async function fetchNaverOverseasQuote(symbol, knownReutersCode) {
+  let reutersCode = knownReutersCode || '';
+  if (!reutersCode) {
+    const ac = await fetchJsonWithTimeout(
+      'https://ac.stock.naver.com/ac?q=' + encodeURIComponent(symbol) + '&target=stock,etf,etn',
+      { Referer: 'https://m.stock.naver.com/' }
+    );
+    const items = ac && Array.isArray(ac.items) ? ac.items : [];
+    const upper = String(symbol || '').trim().toUpperCase();
+    const match = items.find((it) => String(it.code || '').toUpperCase() === upper && it.reutersCode) ||
+      items.find((it) => it.nationCode === 'USA' && it.reutersCode);
+    if (match && match.reutersCode) {
+      reutersCode = String(match.reutersCode).trim();
+    }
+  }
+
+  const candidates = reutersCode
+    ? [reutersCode]
+    : [symbol + '.O', symbol + '.N', symbol + '.K', symbol + '.A'];
+
+  for (let i = 0; i < candidates.length; i++) {
+    const rc = candidates[i];
+    const data = await fetchJsonWithTimeout(
+      'https://api.stock.naver.com/stock/' + encodeURIComponent(rc) + '/basic',
+      { Referer: 'https://m.stock.naver.com/' }
+    );
+    if (!data) continue;
+    const over = data.overMarketPriceInfo;
+    const overPrice = over && over.overMarketStatus === 'OPEN' ? parsePriceNumber(over.overPrice) : 0;
+    const regPrice = parsePriceNumber(data.closePrice);
+    const rawPrice = overPrice || regPrice;
+    if (rawPrice > 0) {
+      const currency = String((data.currencyType && data.currencyType.code) || 'USD').toUpperCase();
+      return {
+        rawPrice: rawPrice,
+        currency: currency,
+        source: 'naver_worldstock',
+        marketStatus: data.marketStatus || ''
+      };
+    }
+  }
+  return null;
+}
+
 async function fetchQuoteForItem(item) {
   let rawTicker = String((item && item.ticker) || '').trim().toUpperCase();
   const rawName = String((item && item.name) || '').trim();
@@ -245,24 +289,32 @@ async function fetchQuoteForItem(item) {
       }
     }
   } else if (isUsTicker(rawTicker)) {
-    const yahooSym = rawTicker.replace('.', '-');
-    const yUs = await fetchYahooChartPrice(yahooSym);
-    if (yUs && yUs.price > 0) {
-      if (yUs.currency === 'USD') {
+    let overseas = await fetchNaverOverseasQuote(rawTicker, resolvedMeta && resolvedMeta.reutersCode);
+    if (!overseas) {
+      const yahooSym = rawTicker.replace('.', '-');
+      const yUs = await fetchYahooChartPrice(yahooSym);
+      if (yUs && yUs.price > 0) {
+        overseas = { rawPrice: yUs.price, currency: yUs.currency, source: 'yahoo_us', marketStatus: '' };
+      }
+    }
+    if (overseas && overseas.rawPrice > 0) {
+      if (overseas.currency === 'USD') {
         const fx = await getUsdKrwRate();
         result = {
-          price: Math.round(yUs.price * fx),
-          rawPrice: yUs.price,
+          price: Math.round(overseas.rawPrice * fx),
+          rawPrice: overseas.rawPrice,
           currency: 'USD',
           fxRate: Math.round(fx * 100) / 100,
-          source: 'yahoo_us'
+          source: overseas.source,
+          marketStatus: overseas.marketStatus || ''
         };
       } else {
         result = {
-          price: Math.round(yUs.price),
-          rawPrice: yUs.price,
-          currency: yUs.currency,
-          source: 'yahoo_global'
+          price: Math.round(overseas.rawPrice),
+          rawPrice: overseas.rawPrice,
+          currency: overseas.currency,
+          source: overseas.source,
+          marketStatus: overseas.marketStatus || ''
         };
       }
     }
