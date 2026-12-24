@@ -622,6 +622,10 @@
         return '<span class="' + cls + '">' + esc(a.name) + ' ' + fmtCompactWon(a.amount) + '(' + statusTxt + ')</span>';
       }).join(' · ');
 
+      const exclLine = card.excludedTotal > 0
+        ? '<div class="card-perf-excl num">실적 제외 ' + fmtWon(card.excludedTotal) + (card.excludedCount > 0 ? ' (' + card.excludedCount + '건)' : '') + '</div>'
+        : '';
+
       return '<div class="card-perf-block">' +
         '<div class="card-perf-top">' +
           '<div><span class="card-perf-title">' + esc(card.title) + '</span>' + (card.billingDay ? '<span class="card-perf-due">' + esc(card.billingDay) + '</span>' : '') + '</div>' +
@@ -632,6 +636,7 @@
           '<div class="autopay-inline">' + (autoSummary || ('기록 ' + fmtWon(logged))) + '</div>' +
           remText +
         '</div>' +
+        exclLine +
         (card.note ? '<div class="card-note">' + esc(card.note) + '</div>' : '') +
       '</div>';
     }).join('');
@@ -822,9 +827,12 @@
     const parts = [it.category, it.paymentMethod || ''];
     if (it.memo && it.memo !== '-') parts.push(it.memo);
     const metaLine = parts.filter(Boolean).map(esc).join(' · ');
+    const exclBadge = (!isInc && !isSav && (it.cardPerfExcluded || it.excludeFromCardPerf))
+      ? '<span class="tx-excl-tag">실적 제외</span>'
+      : '';
     const rid = esc(String(it.rowIndex));
 
-    return '<div class="tx-row" data-edit-row="' + rid + '"><div class="tx-main"><div class="tx-title">' + esc(it.item) + '</div><div class="tx-meta">' + metaLine + '</div></div><div class="tx-right"><div class="tx-amt num ' + amtCls + '">' + prefix + fmtWon(it.amount) + '</div><button type="button" class="tx-del-btn" data-del-row="' + rid + '" aria-label="삭제"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg></button></div></div>';
+    return '<div class="tx-row" data-edit-row="' + rid + '"><div class="tx-main"><div class="tx-title">' + esc(it.item) + exclBadge + '</div><div class="tx-meta">' + metaLine + '</div></div><div class="tx-right"><div class="tx-amt num ' + amtCls + '">' + prefix + fmtWon(it.amount) + '</div><button type="button" class="tx-del-btn" data-del-row="' + rid + '" aria-label="삭제"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg></button></div></div>';
   }
 
   function renderFilteredLedger(monthItems) {
@@ -1195,6 +1203,55 @@
     row._presets = combined;
   }
 
+  function findMatchedCardExcludeKeyword(paymentMethod, category, item, memo) {
+    const cards = (appData && appData.settings && Array.isArray(appData.settings.cards)) ? appData.settings.cards : [];
+    if (!cards.length) return '';
+    const payHay = (String(paymentMethod || '') + ' ' + String(category || '')).toLowerCase();
+    const textHay = (String(item || '') + ' ' + String(memo || '') + ' ' + String(category || '')).toLowerCase();
+    for (let i = 0; i < cards.length; i++) {
+      const cc = cards[i];
+      const nameLow = String(cc.name || '').toLowerCase();
+      if (!nameLow) continue;
+      const shortKey = nameLow.split(' ')[0];
+      const cardMatch = payHay.indexOf(nameLow) !== -1 || (shortKey.length >= 2 && payHay.indexOf(shortKey) !== -1);
+      if (!cardMatch) continue;
+      const kws = Array.isArray(cc.excludeKeywords) ? cc.excludeKeywords : [];
+      for (let j = 0; j < kws.length; j++) {
+        const clean = String(kws[j] || '').trim();
+        if (clean && textHay.indexOf(clean.toLowerCase()) !== -1) return clean;
+      }
+    }
+    return '';
+  }
+
+  function syncEntryExcludePerfUI() {
+    const wrap = document.getElementById('entryExcludeCardPerfWrap');
+    const cb = document.getElementById('entryExcludeCardPerf');
+    const hint = document.getElementById('entryExcludeCardPerfHint');
+    if (!wrap || !cb) return;
+    const cat = (document.getElementById('entryCategory') || {}).value || '';
+    const pay = (document.getElementById('entryPayment') || {}).value || '';
+    const item = (document.getElementById('entryItem') || {}).value || '';
+    const memo = (document.getElementById('entryMemo') || {}).value || '';
+    const rt = window.JoonParser ? JoonParser.detectCategoryAndType(cat, pay).recordType : 'expense';
+    const isExpense = rt === 'expense';
+    wrap.style.display = isExpense ? 'flex' : 'none';
+    if (!isExpense) {
+      cb.checked = false;
+      return;
+    }
+    if (hint) {
+      const matchedKw = findMatchedCardExcludeKeyword(pay, cat, item, memo);
+      if (matchedKw && !cb.checked) {
+        hint.textContent = '제외 키워드("' + matchedKw + '")에 해당해 카드 실적에서 자동 제외됩니다';
+        hint.classList.add('matched');
+      } else {
+        hint.textContent = '택시·상품권·관리비 등 전월실적 제외 결제';
+        hint.classList.remove('matched');
+      }
+    }
+  }
+
   function setEntryTypeUI(type) {
     document.querySelectorAll('#entryTypeSeg .seg-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-type') === type); });
     const cat = document.getElementById('entryCategory');
@@ -1202,6 +1259,7 @@
     if (type === 'income') { cat.value = '소득'; pay.value = '계좌이체'; }
     else if (type === 'saving') { if (cat.value !== '비상금/저축' && cat.value !== '부채 상환') cat.value = '비상금/저축'; pay.value = '계좌이체'; }
     else { if (cat.value === '소득' || cat.value === '비상금/저축' || cat.value === '부채 상환') { cat.value = '변동 생활비'; pay.value = '체크/생활비'; } }
+    syncEntryExcludePerfUI();
   }
 
   function openQuickAddModal(presetDate) {
@@ -1216,6 +1274,8 @@
     document.getElementById('entryCategory').value = '변동 생활비';
     document.getElementById('entryPayment').value = '체크/생활비';
     document.getElementById('entrySyncAccount').value = '';
+    const exclCb = document.getElementById('entryExcludeCardPerf');
+    if (exclCb) exclCb.checked = false;
     document.getElementById('syncAccountWrap').style.display = 'flex';
     document.getElementById('entryDeleteBtn').style.display = 'none';
     document.getElementById('entrySubmitBtn').textContent = '기록 저장';
@@ -1241,6 +1301,9 @@
     document.getElementById('entryPayment').value = entry.paymentMethod || '체크/생활비';
     const rt = entry.recordType || (entry.isIncome ? 'income' : (entry.isSaving ? 'saving' : 'expense'));
     document.querySelectorAll('#entryTypeSeg .seg-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-type') === rt); });
+    const exclCb = document.getElementById('entryExcludeCardPerf');
+    if (exclCb) exclCb.checked = rt === 'expense' && !!entry.excludeFromCardPerf;
+    syncEntryExcludePerfUI();
     document.getElementById('syncAccountWrap').style.display = 'none';
     document.getElementById('entryDeleteBtn').style.display = 'block';
     document.getElementById('entrySubmitBtn').textContent = '수정 내용 저장';
@@ -1258,6 +1321,7 @@
     ensureSelectOption(document.getElementById('entryPayment'), parsed.paymentMethod);
     document.getElementById('entryPayment').value = parsed.paymentMethod;
     document.querySelectorAll('#entryTypeSeg .seg-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-type') === parsed.recordType); });
+    syncEntryExcludePerfUI();
   }
 
   function handleEntrySubmit(e) {
@@ -1270,6 +1334,9 @@
     const payment = document.getElementById('entryPayment').value;
     const memo = document.getElementById('entryMemo').value.trim();
     const syncAcc = document.getElementById('entrySyncAccount').value;
+    const rt = JoonParser.detectCategoryAndType(category, payment).recordType;
+    const exclCb = document.getElementById('entryExcludeCardPerf');
+    const excludeFromCardPerf = rt === 'expense' && !!(exclCb && exclCb.checked);
 
     if (!item || amount <= 0) { showToast('항목명과 0원 이상의 금액을 입력해 주세요.', true); return; }
 
@@ -1279,12 +1346,11 @@
 
     // Optimistic UI
     if (appData && appData.expenses && Array.isArray(appData.expenses.items)) {
-      const rt = JoonParser.detectCategoryAndType(category, payment).recordType;
       if (isEdit) {
         const t = appData.expenses.items.find(function (it) { return String(it.rowIndex) === String(rowIdxVal); });
-        if (t) Object.assign(t, { date: dateStr, month: dateStr.slice(0, 7), category: category, item: item, amount: amount, memo: memo || '-', paymentMethod: payment, recordType: rt, isIncome: rt === 'income', isSaving: rt === 'saving' });
+        if (t) Object.assign(t, { date: dateStr, month: dateStr.slice(0, 7), category: category, item: item, amount: amount, memo: memo || '-', paymentMethod: payment, recordType: rt, isIncome: rt === 'income', isSaving: rt === 'saving', excludeFromCardPerf: excludeFromCardPerf, cardPerfExcluded: excludeFromCardPerf });
       } else {
-        appData.expenses.items.unshift({ rowIndex: 'tmp_' + Date.now(), date: dateStr, month: dateStr.slice(0, 7), category: category, item: item, amount: amount, memo: memo || '-', paymentMethod: payment, recordType: rt, isIncome: rt === 'income', isSaving: rt === 'saving' });
+        appData.expenses.items.unshift({ rowIndex: 'tmp_' + Date.now(), date: dateStr, month: dateStr.slice(0, 7), category: category, item: item, amount: amount, memo: memo || '-', paymentMethod: payment, recordType: rt, isIncome: rt === 'income', isSaving: rt === 'saving', excludeFromCardPerf: excludeFromCardPerf, cardPerfExcluded: excludeFromCardPerf });
         selectedMonth = dateStr.slice(0, 7);
       }
       renderAll(appData);
@@ -1292,8 +1358,8 @@
 
     setSyncState('syncing', isEdit ? '수정 중' : '저장 중');
     const req = isEdit
-      ? JoonAPI.invoke('updateExpense', [coerceRowId(rowIdxVal), dateStr, category, item, amount, memo, payment])
-      : JoonAPI.invoke('addExpense', [dateStr, category, item, amount, memo, payment, syncAcc ? coerceRowId(syncAcc) : null]);
+      ? JoonAPI.invoke('updateExpense', [coerceRowId(rowIdxVal), dateStr, category, item, amount, memo, payment, excludeFromCardPerf])
+      : JoonAPI.invoke('addExpense', [dateStr, category, item, amount, memo, payment, syncAcc ? coerceRowId(syncAcc) : null, excludeFromCardPerf]);
 
     req.then(function (data) {
       appData = data;
@@ -1614,11 +1680,16 @@
     const c = card || {};
     const cid = c.id || ('card_' + Date.now() + '_' + Math.floor(Math.random() * 1000));
     const targetVal = c.target ? Math.round(Number(c.target)).toLocaleString('ko-KR') : '300,000';
+    const exclKws = Array.isArray(c.excludeKeywords) ? c.excludeKeywords.join(', ') : String(c.excludeKeywords || '');
     return '<div class="custom-card-item" data-card-id="' + esc(cid) + '">' +
       '<div class="s-dyn-top">' +
         '<input type="text" class="s-dyn-name cc-name" placeholder="카드명 (예: 현대카드, 토스뱅크)" value="' + esc(c.name || '') + '">' +
         '<span class="s-dyn-amt-wrap"><input type="text" inputmode="numeric" class="s-dyn-amt num cc-target" data-comma="1" placeholder="300,000" value="' + targetVal + '"><span class="s-unit">원</span></span>' +
         '<button type="button" class="s-dyn-del" data-remove-row="1" aria-label="카드 삭제">×</button>' +
+      '</div>' +
+      '<div class="s-dyn-sub-row">' +
+        '<span class="s-dyn-sub-tag">실적 제외</span>' +
+        '<input type="text" class="s-dyn-kw cc-excl-kw" placeholder="제외 키워드 (예: 택시, 대중교통, 관리비, 세금)" value="' + esc(exclKws) + '">' +
       '</div>' +
       '<div class="s-dyn-sub-row">' +
         '<span class="s-dyn-sub-tag">메모</span>' +
@@ -2856,6 +2927,15 @@
       if (val.indexOf('현대') !== -1) { ensureSelectOption(pay, '현대카드 4318'); pay.value = '현대카드 4318'; }
       else if (val.indexOf('삼성') !== -1) { ensureSelectOption(pay, '삼성카드 3278'); pay.value = '삼성카드 3278'; }
       else if (val.indexOf('자동이체') !== -1 || val === '비상금/저축' || val === '부채 상환' || val === '소득') pay.value = '계좌이체';
+      syncEntryExcludePerfUI();
+    });
+    ['entryPayment', 'entryExcludeCardPerf'].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', syncEntryExcludePerfUI);
+    });
+    ['entryItem', 'entryMemo'].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('input', syncEntryExcludePerfUI);
     });
 
     document.getElementById('quickPresetRow').addEventListener('click', function (e) {
@@ -2871,6 +2951,7 @@
       document.getElementById('entryPayment').value = p.paymentMethod;
       const rt = JoonParser.detectCategoryAndType(p.category, p.paymentMethod).recordType;
       document.querySelectorAll('#entryTypeSeg .seg-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-type') === rt); });
+      syncEntryExcludePerfUI();
     });
 
     const amtInput = document.getElementById('entryAmount');
@@ -3158,12 +3239,20 @@
       });
 
       if (isEditableCustomMode()) {
-        const prevCards = Array.isArray(appData.settings && appData.settings.cards) ? appData.settings.cards : [];
+        const s0 = appData.settings || {};
+        const prevCards = Array.isArray(s0.cards) ? s0.cards : [
+          { id: 'hyundai', billingDay: '익월 12일', autopay: s0.hyundaiAutopay || [] },
+          { id: 'samsung', billingDay: '익월 13일', autopay: s0.samsungAutopay || [] }
+        ];
         const customCards = Array.from(document.querySelectorAll('#customCardsEditor .custom-card-item')).map(function (row) {
           const cid = row.getAttribute('data-card-id') || ('card_' + Date.now());
           const name = row.querySelector('.cc-name').value.trim();
           const target = parseDigits(row.querySelector('.cc-target').value) || defaultCardTarget;
           const note = row.querySelector('.cc-note').value.trim();
+          const exclRaw = (row.querySelector('.cc-excl-kw') ? row.querySelector('.cc-excl-kw').value : '').trim();
+          const excludeKeywords = exclRaw
+            ? exclRaw.split(',').map(function (k) { return k.trim().slice(0, 30); }).filter(Boolean).slice(0, 20)
+            : [];
           if (!name) return null;
           const prev = prevCards.find(function (pc) { return pc.id === cid; });
           return {
@@ -3171,6 +3260,7 @@
             name: name.slice(0, 40),
             target: target,
             note: note.slice(0, 80),
+            excludeKeywords: excludeKeywords,
             billingDay: (prev && prev.billingDay) || '',
             autopay: (prev && Array.isArray(prev.autopay)) ? prev.autopay : []
           };

@@ -18,6 +18,7 @@ rules_version = '2';
 //     memo: string (required, 0..200)
 //     paymentMethod: string (required, 1..60)
 //     recordType: string (required, 'expense' | 'saving' | 'income')
+//     excludeFromCardPerf: bool (optional)
 //     createdAt: string (required, immutable, 10..40)
 //     updatedAt: string (required, 10..40)
 // - Collection accounts (ID: auto-generated {accountId}) -> fields:
@@ -134,6 +135,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'date', 'month', 'category', 'item',
           'amount', 'memo', 'paymentMethod', 'recordType',
+          'excludeFromCardPerf',
           'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
@@ -146,6 +148,7 @@ service cloud.firestore {
         && data.memo is string && data.memo.size() <= 200
         && data.paymentMethod is string && data.paymentMethod.size() >= 1 && data.paymentMethod.size() <= 60
         && data.recordType in ['expense', 'saving', 'income']
+        && (!('excludeFromCardPerf' in data) || data.excludeFromCardPerf is bool)
         && isValidIsoTimestamp(data.createdAt)
         && isValidIsoTimestamp(data.updatedAt);
     }

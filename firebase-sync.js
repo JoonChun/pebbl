@@ -161,7 +161,8 @@ function buildDashboardFromState(workspace, txDocs, accDocs, holdDocs) {
     item: tx.item || '',
     amount: Math.abs(Number(tx.amount || 0)),
     memo: tx.memo || '-',
-    paymentMethod: tx.paymentMethod || '체크/생활비'
+    paymentMethod: tx.paymentMethod || '체크/생활비',
+    excludeFromCardPerf: !!tx.excludeFromCardPerf
   }));
 
   if (!window.JoonAPI || !window.JoonAPI.buildDashboardPayload) {
@@ -371,7 +372,7 @@ async function completeOnboarding(opts) {
   return fetchDashboardData();
 }
 
-async function addExpense(dateStr, category, item, amount, memo, paymentMethod, syncAccountId) {
+async function addExpense(dateStr, category, item, amount, memo, paymentMethod, syncAccountId, excludeFromCardPerf) {
   await init();
   if (!currentUser) throw new Error('로그인이 필요합니다.');
   const uid = currentUser.uid;
@@ -389,6 +390,7 @@ async function addExpense(dateStr, category, item, amount, memo, paymentMethod, 
     memo: String(memo || '-').slice(0, 200),
     paymentMethod: String(paymentMethod || '체크/생활비').slice(0, 60),
     recordType: rt,
+    excludeFromCardPerf: rt === 'expense' ? !!excludeFromCardPerf : false,
     createdAt: now,
     updatedAt: now
   };
@@ -434,6 +436,7 @@ async function batchAddExpenses(entries) {
       memo: String(e.memo || '-').slice(0, 200),
       paymentMethod: String(e.paymentMethod || '체크/생활비').slice(0, 60),
       recordType: rt,
+      excludeFromCardPerf: rt === 'expense' ? !!e.excludeFromCardPerf : false,
       createdAt: now,
       updatedAt: now
     });
@@ -446,7 +449,7 @@ async function batchAddExpenses(entries) {
   return fetchDashboardData();
 }
 
-async function updateExpense(txId, dateStr, category, item, amount, memo, paymentMethod) {
+async function updateExpense(txId, dateStr, category, item, amount, memo, paymentMethod, excludeFromCardPerf) {
   await init();
   if (!currentUser) throw new Error('로그인이 필요합니다.');
   const rt = window.JoonParser ? window.JoonParser.detectCategoryAndType(category, paymentMethod).recordType : 'expense';
@@ -462,6 +465,7 @@ async function updateExpense(txId, dateStr, category, item, amount, memo, paymen
       memo: String(memo || '-').slice(0, 200),
       paymentMethod: String(paymentMethod || '체크/생활비').slice(0, 60),
       recordType: rt,
+      excludeFromCardPerf: rt === 'expense' ? !!excludeFromCardPerf : false,
       updatedAt: new Date().toISOString()
     });
   } catch (err) {
@@ -644,9 +648,9 @@ async function invoke(action, args) {
   const a = args || [];
   switch (action) {
     case 'getDashboardData': return fetchDashboardData();
-    case 'addExpense': return addExpense(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
+    case 'addExpense': return addExpense(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]);
     case 'batchAddExpenses': return batchAddExpenses(a[0]);
-    case 'updateExpense': return updateExpense(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
+    case 'updateExpense': return updateExpense(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]);
     case 'deleteExpense': return deleteExpense(a[0]);
     case 'updateAccountBalance': return updateAccountBalance(a[0], a[1]);
     case 'saveAccount': return saveAccount(a[0]);

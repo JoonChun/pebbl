@@ -373,7 +373,9 @@
         month: dStr.slice(0, 7),
         recordType: rt,
         isIncome: rt === 'income',
-        isSaving: rt === 'saving'
+        isSaving: rt === 'saving',
+        excludeFromCardPerf: rt === 'expense' && !!e.excludeFromCardPerf,
+        cardPerfExcluded: rt === 'expense' && !!e.excludeFromCardPerf
       });
     }).sort(function (a, b) {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
@@ -410,11 +412,44 @@
       }
     });
 
-    function buildCard(key, title, due, targetAmt, list, base, note) {
+    function normalizeExcludeKeywords(raw) {
+      if (Array.isArray(raw)) {
+        return raw.map(function (k) { return String(k || '').trim(); }).filter(Boolean);
+      }
+      if (typeof raw === 'string' && raw.trim()) {
+        return raw.split(',').map(function (k) { return k.trim(); }).filter(Boolean);
+      }
+      return [];
+    }
+
+    function matchesExcludeKeywords(it, kwList) {
+      if (!kwList || !kwList.length) return false;
+      const hay = (String(it.item || '') + ' ' + String(it.memo || '') + ' ' + String(it.category || '')).toLowerCase();
+      return kwList.some(function (kw) {
+        const clean = String(kw || '').trim().toLowerCase();
+        return clean && hay.indexOf(clean) !== -1;
+      });
+    }
+
+    function buildCard(key, title, due, targetAmt, list, base, note, excludeKeywords) {
+      const exKw = normalizeExcludeKeywords(excludeKeywords);
+      const includedList = [];
       let logged = 0;
-      list.forEach(function (i) { logged += Math.abs(Number(i.amount || 0)); });
+      let excludedTotal = 0;
+      let excludedCount = 0;
+      list.forEach(function (i) {
+        const amt = Math.abs(Number(i.amount || 0));
+        if (i.excludeFromCardPerf || matchesExcludeKeywords(i, exKw)) {
+          excludedTotal += amt;
+          excludedCount++;
+          i.cardPerfExcluded = true;
+        } else {
+          logged += amt;
+          includedList.push(i);
+        }
+      });
       const apItems = (base || []).map(function (b) {
-        const matched = list.some(function (it) {
+        const matched = includedList.some(function (it) {
           const hay = (it.item + ' ' + it.memo + ' ' + it.category).toLowerCase();
           return (b.keywords || []).some(function (kw) { return kw && hay.indexOf(kw.toLowerCase()) !== -1; });
         });
@@ -422,13 +457,13 @@
       });
       let apTot = 0, apRem = 0, apMat = 0;
       apItems.forEach(function (x) { apTot += x.amount; if (x.matched) apMat += x.amount; else apRem += x.amount; });
-      return { key: key, title: title, billingDay: due || '', target: Number(targetAmt || s.cardTarget || 300000), logged: logged, autoPayTotal: apTot, autoPayMatchedTotal: apMat, autoPayRemaining: apRem, projectedTotal: logged + apRem, autoPayItems: apItems, note: note || '' };
+      return { key: key, title: title, billingDay: due || '', target: Number(targetAmt || s.cardTarget || 300000), logged: logged, excludedTotal: excludedTotal, excludedCount: excludedCount, excludeKeywords: exKw, autoPayTotal: apTot, autoPayMatchedTotal: apMat, autoPayRemaining: apRem, projectedTotal: logged + apRem, autoPayItems: apItems, note: note || '' };
     }
 
     // Dynamic custom cards (falls back to legacy Hyundai/Samsung only when settings.cards is undefined)
     const cardConfigs = Array.isArray(s.cards) ? s.cards : [
-      { id: 'hyundai', name: '현대카드 4318', billingDay: '익월 12일', target: s.cardTarget || 300000, note: s.hyundaiNote || '', autopay: s.hyundaiAutopay || [] },
-      { id: 'samsung', name: '삼성카드 3278', billingDay: '익월 13일', target: s.cardTarget || 300000, note: s.samsungNote || '', autopay: s.samsungAutopay || [] }
+      { id: 'hyundai', name: '현대카드 4318', billingDay: '익월 12일', target: s.cardTarget || 300000, note: s.hyundaiNote || '', autopay: s.hyundaiAutopay || [], excludeKeywords: [] },
+      { id: 'samsung', name: '삼성카드 3278', billingDay: '익월 13일', target: s.cardTarget || 300000, note: s.samsungNote || '', autopay: s.samsungAutopay || [], excludeKeywords: [] }
     ];
     const cardList = cardConfigs.map(function (cc) {
       const nameLow = String(cc.name || '').toLowerCase();
@@ -437,7 +472,7 @@
         const hay = (String(e.paymentMethod || '') + ' ' + String(e.category || '')).toLowerCase();
         return hay.indexOf(nameLow) !== -1 || (shortKey.length >= 2 && hay.indexOf(shortKey) !== -1);
       });
-      return buildCard(cc.id || cc.name, cc.name, cc.billingDay || '', cc.target || s.cardTarget || 300000, matchedList, cc.autopay || [], cc.note || '');
+      return buildCard(cc.id || cc.name, cc.name, cc.billingDay || '', cc.target || s.cardTarget || 300000, matchedList, cc.autopay || [], cc.note || '', cc.excludeKeywords || []);
     });
 
     const isaEval = rawEtfs.reduce(function (acc, x) { return acc + Number(x.evalAmount || 0); }, 0);
@@ -543,12 +578,12 @@
     return new Promise(function (resolve) {
       setTimeout(function () {
         if (action === 'addExpense') {
-          const [dateStr, cat, item, amt, memo, pm, syncAcc] = args;
-          demoState.entries.push({ rowIndex: demoState.nextRow++, date: dateStr, category: cat, item: item, amount: Number(amt), memo: memo || '-', paymentMethod: pm });
+          const [dateStr, cat, item, amt, memo, pm, syncAcc, excludePerf] = args;
+          const rt = classifyType(cat);
+          demoState.entries.push({ rowIndex: demoState.nextRow++, date: dateStr, category: cat, item: item, amount: Number(amt), memo: memo || '-', paymentMethod: pm, excludeFromCardPerf: rt === 'expense' && !!excludePerf });
           if (syncAcc) {
             const acc = demoState.accounts.find(function (a) { return String(a.rowIndex) === String(syncAcc); });
             if (acc) {
-              const rt = classifyType(cat);
               if (acc.isDebt) acc.amount = Math.min(0, -Math.abs(acc.amount) + Math.abs(amt));
               else if (rt === 'income' || rt === 'saving') acc.amount += Math.abs(amt);
               else acc.amount -= Math.abs(amt);
@@ -558,13 +593,19 @@
         } else if (action === 'batchAddExpenses') {
           (args[0] || []).forEach(function (e) {
             if (!e || !e.item || Number(e.amount) <= 0) return;
-            demoState.entries.push({ rowIndex: demoState.nextRow++, date: e.date, category: e.category, item: e.item, amount: Number(e.amount), memo: e.memo || '-', paymentMethod: e.paymentMethod || '체크/생활비' });
+            const rt = classifyType(e.category);
+            demoState.entries.push({ rowIndex: demoState.nextRow++, date: e.date, category: e.category, item: e.item, amount: Number(e.amount), memo: e.memo || '-', paymentMethod: e.paymentMethod || '체크/생활비', excludeFromCardPerf: rt === 'expense' && !!e.excludeFromCardPerf });
           });
           persistDemo();
         } else if (action === 'updateExpense') {
-          const [rowIdx, dateStr, cat, item, amt, memo, pm] = args;
+          const [rowIdx, dateStr, cat, item, amt, memo, pm, excludePerf] = args;
+          const rt = classifyType(cat);
           const t = demoState.entries.find(function (e) { return String(e.rowIndex) === String(rowIdx); });
-          if (t) { t.date = dateStr; t.category = cat; t.item = item; t.amount = Number(amt); t.memo = memo || '-'; t.paymentMethod = pm; }
+          if (t) {
+            t.date = dateStr; t.category = cat; t.item = item; t.amount = Number(amt); t.memo = memo || '-'; t.paymentMethod = pm;
+            if (excludePerf !== undefined) t.excludeFromCardPerf = rt === 'expense' && !!excludePerf;
+            else if (rt !== 'expense') t.excludeFromCardPerf = false;
+          }
           persistDemo();
         } else if (action === 'deleteExpense') {
           demoState.entries = demoState.entries.filter(function (e) { return String(e.rowIndex) !== String(args[0]); });
