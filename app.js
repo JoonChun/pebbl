@@ -169,7 +169,10 @@
     syncBodyScrollLock();
   }
 
+  let activeTab = 'home';
+
   function switchTab(tabName) {
+    activeTab = tabName || 'home';
     document.querySelectorAll('.tab-panel').forEach(function (p) {
       p.classList.toggle('active', p.id === 'tab-' + tabName);
     });
@@ -177,6 +180,9 @@
       b.classList.toggle('active', b.getAttribute('data-tab') === tabName);
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    if ((activeTab === 'home' || activeTab === 'isa' || activeTab === 'assets') && (Date.now() - lastQuoteFetchAt >= 8000)) {
+      fetchLiveQuotes({ manual: false });
+    }
   }
 
   function switchSubView(subName) {
@@ -342,6 +348,10 @@
         onboardingPromptedThisSession = true;
         openOnboardingModal();
       }
+      ensureLiveQuoteLoop();
+      setTimeout(function () {
+        fetchLiveQuotes({ manual: false, forcePersist: !!forceRefresh });
+      }, 350);
     }).catch(function (err) {
       if (reqId !== loadRequestId) return;
       dismissBootLoader();
@@ -351,6 +361,176 @@
         openConnectModal();
       }
     });
+  }
+
+  /* ---------------- Live 10-Second Stock/ETF Quotes ---------------- */
+  const LIVE_QUOTE_INTERVAL_MS = 10000;
+  const QUOTE_PERSIST_COOLDOWN_MS = 180000;
+  let liveQuoteTimer = null;
+  let liveQuoteInFlight = false;
+  let lastQuoteFetchAt = 0;
+  let lastQuotePersistAt = 0;
+
+  function formatHhMmSs(dt) {
+    const d = dt || new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
+  }
+
+  function setLiveQuoteUI(state, labelText) {
+    const btn = document.getElementById('refreshQuotesBtn');
+    const dot = document.getElementById('liveQuoteDot');
+    const txt = document.getElementById('liveQuoteStatus');
+    if (btn) btn.classList.toggle('loading', state === 'loading');
+    if (dot) dot.classList.toggle('active', state === 'live');
+    if (txt && labelText) txt.textContent = labelText;
+  }
+
+  function applyLiveQuotesToAppData(quotesMap) {
+    if (!appData || !appData.isa || !Array.isArray(appData.isa.etfs) || !quotesMap) return { changedCount: 0, updates: [] };
+    const etfs = appData.isa.etfs;
+    const updates = [];
+    let changedCount = 0;
+
+    etfs.forEach(function (etf) {
+      const q = quotesMap[String(etf.id)] || (etf.ticker ? quotesMap[String(etf.ticker)] : null);
+      if (!q || !(Number(q.price) > 0)) return;
+      const nextPrice = Math.round(Number(q.price));
+      const resolvedTicker = (!etf.ticker && q.resolvedTicker) ? String(q.resolvedTicker).trim() : '';
+      const priceChanged = Math.round(Number(etf.currentPrice || 0)) !== nextPrice;
+      if (priceChanged || resolvedTicker) {
+        etf.currentPrice = nextPrice;
+        if (resolvedTicker) etf.ticker = resolvedTicker;
+        const qty = Number(etf.qty || 0);
+        const buy = Number(etf.buyAmount != null ? etf.buyAmount : (qty * Number(etf.avgPrice || 0)));
+        const ev = qty * nextPrice;
+        const pnl = ev - buy;
+        etf.buyAmount = buy;
+        etf.evalAmount = ev;
+        etf.profitLoss = pnl;
+        etf.returnRate = buy > 0 ? pnl / buy : 0;
+        changedCount++;
+        updates.push({
+          id: etf.id,
+          currentPrice: nextPrice,
+          ticker: resolvedTicker || undefined
+        });
+      }
+    });
+
+    if (changedCount > 0) {
+      const totalEval = etfs.reduce(function (acc, x) { return acc + Number(x.evalAmount || 0); }, 0);
+      const totalBuy = etfs.reduce(function (acc, x) { return acc + Number(x.buyAmount || 0); }, 0);
+      const totalPnl = totalEval - totalBuy;
+      etfs.forEach(function (x) { x.weight = totalEval > 0 ? Number(x.evalAmount || 0) / totalEval : 0; });
+
+      appData.isa.summary.totalBuy = totalBuy;
+      appData.isa.summary.totalEval = totalEval;
+      appData.isa.summary.totalProfitLoss = totalPnl;
+      appData.isa.summary.totalReturnRate = totalBuy > 0 ? totalPnl / totalBuy : 0;
+
+      if (appData.totals) {
+        appData.totals.isaLinkedTotal = totalEval;
+        appData.totals.netWorth = totalEval + Number(appData.totals.otherSubtotal || 0);
+      }
+
+      if (appData.payday && Array.isArray(appData.payday.normalSavings)) {
+        const nwRow = appData.payday.normalSavings.find(function (r) { return r && r.label === '총 순자산 목표'; });
+        const nwGoal = appData.totals ? Number(appData.totals.netWorthGoal || 0) : 0;
+        if (nwRow && nwGoal > 0) {
+          const nwNow = appData.totals.netWorth;
+          const nwPct = Math.max(0, Math.min(100, (nwNow / nwGoal) * 100));
+          const nwRem = Math.max(0, nwGoal - nwNow);
+          const remText = nwRem >= 10000
+            ? (Math.round(nwRem / 10000).toLocaleString('ko-KR') + '만 원 남음')
+            : (Math.round(nwRem).toLocaleString('ko-KR') + '원 남음');
+          nwRow.note = nwNow >= nwGoal ? '100% 목표 달성' : (nwPct.toFixed(1) + '% 달성 · ' + remText);
+        }
+      }
+
+      saveLocalCache(appData);
+      renderHome(appData);
+      renderIsaTab(appData);
+      renderAssetsTab(appData);
+    }
+
+    return { changedCount: changedCount, updates: updates };
+  }
+
+  function shouldAutoPollQuotes() {
+    if (document.visibilityState !== 'visible') return false;
+    if (!appData || !appData.isa || !Array.isArray(appData.isa.etfs) || !appData.isa.etfs.length) return false;
+    if (document.querySelector('.modal-backdrop.open')) return false;
+    if (activeTab !== 'home' && activeTab !== 'isa' && activeTab !== 'assets') return false;
+    if (!isEditableCustomMode()) return false;
+    return true;
+  }
+
+  function fetchLiveQuotes(opts) {
+    const o = opts || {};
+    const manual = !!o.manual;
+    const forcePersist = !!o.forcePersist || manual;
+    if (liveQuoteInFlight) return Promise.resolve(null);
+    if (!appData || !appData.isa || !Array.isArray(appData.isa.etfs) || !appData.isa.etfs.length) return Promise.resolve(null);
+    if (!isEditableCustomMode()) return Promise.resolve(null);
+    if (!manual && !shouldAutoPollQuotes()) return Promise.resolve(null);
+
+    const reqItems = appData.isa.etfs.map(function (e) {
+      return { id: String(e.id), ticker: String(e.ticker || ''), name: String(e.name || '') };
+    }).filter(function (x) { return x.ticker || x.name; });
+    if (!reqItems.length) return Promise.resolve(null);
+
+    liveQuoteInFlight = true;
+    lastQuoteFetchAt = Date.now();
+    if (manual) setLiveQuoteUI('loading', '갱신 중...');
+
+    return fetch('/api/quote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: reqItems })
+    }).then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return resp.json();
+    }).then(function (data) {
+      if (!data || !data.ok || !data.quotes) return null;
+      const res = applyLiveQuotesToAppData(data.quotes);
+      const matchedTotal = Object.keys(data.quotes).length;
+      setLiveQuoteUI('live', '실시간 ' + formatHhMmSs(new Date()));
+
+      const now = Date.now();
+      if (res.updates.length > 0 && (forcePersist || (now - lastQuotePersistAt >= QUOTE_PERSIST_COOLDOWN_MS))) {
+        lastQuotePersistAt = now;
+        JoonAPI.invoke('updateHoldingPrices', [res.updates]).catch(function () {});
+      }
+
+      if (manual) {
+        if (matchedTotal === 0) {
+          showToast('시세를 조회할 수 있는 종목을 찾지 못했습니다. 종목코드를 확인해 주세요.', true);
+        } else if (res.changedCount > 0) {
+          const fxTxt = data.fxRate ? (' · 환율 ' + Math.round(data.fxRate).toLocaleString('ko-KR') + '원') : '';
+          showToast(res.changedCount + '개 종목 시세가 반영되었습니다' + fxTxt);
+        } else {
+          showToast('이미 최신 시세입니다 (' + matchedTotal + '종 확인)');
+        }
+      }
+      return res;
+    }).catch(function () {
+      if (manual) {
+        setLiveQuoteUI('idle', '시세 갱신');
+        showToast('실시간 시세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', true);
+      }
+      return null;
+    }).finally(function () {
+      liveQuoteInFlight = false;
+    });
+  }
+
+  function ensureLiveQuoteLoop() {
+    if (liveQuoteTimer) return;
+    liveQuoteTimer = setInterval(function () {
+      if (shouldAutoPollQuotes()) {
+        fetchLiveQuotes({ manual: false });
+      }
+    }, LIVE_QUOTE_INTERVAL_MS);
   }
 
   /* ---------------- Render All ---------------- */
@@ -3159,6 +3339,17 @@
         renderIsaTab(appData);
       });
     }
+    const refreshQuotesBtn = document.getElementById('refreshQuotesBtn');
+    if (refreshQuotesBtn) {
+      refreshQuotesBtn.addEventListener('click', function () {
+        fetchLiveQuotes({ manual: true, forcePersist: true });
+      });
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && shouldAutoPollQuotes()) {
+        fetchLiveQuotes({ manual: false });
+      }
+    });
 
     const openAddHoldingBtn = document.getElementById('openAddHoldingBtn');
     if (openAddHoldingBtn) {

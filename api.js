@@ -714,6 +714,18 @@
             else demoState.etfs.push(obj);
           });
           persistDemo();
+        } else if (action === 'updateHoldingPrices') {
+          (args[0] || []).forEach(function (u) {
+            if (!u || !u.id || !(Number(u.currentPrice) > 0)) return;
+            const found = demoState.etfs.find(function (x) { return String(x.id) === String(u.id); });
+            if (!found) return;
+            found.currentPrice = Math.max(0, Number(u.currentPrice));
+            if (u.ticker && !found.ticker) found.ticker = String(u.ticker).trim().slice(0, 24);
+            found.evalAmount = found.qty * found.currentPrice;
+            found.profitLoss = found.evalAmount - found.buyAmount;
+            found.returnRate = found.buyAmount > 0 ? found.profitLoss / found.buyAmount : 0;
+          });
+          persistDemo();
         } else if (action === 'deleteHolding') {
           demoState.etfs = demoState.etfs.filter(function (x, i) { return String(x.id || i) !== String(args[0]); });
           persistDemo();

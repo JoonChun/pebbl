@@ -659,6 +659,30 @@ async function saveSettings(newSettings) {
   return fetchDashboardData();
 }
 
+async function updateHoldingPrices(updates) {
+  await init();
+  if (!currentUser) return null;
+  const list = (updates || []).filter((u) => u && u.id && Number(u.currentPrice) > 0);
+  if (!list.length) return null;
+  const now = new Date().toISOString();
+  const batch = writeBatch(db);
+  list.forEach((u) => {
+    const ref = doc(db, 'holdings', String(u.id));
+    const patch = {
+      currentPrice: Math.max(0, Number(u.currentPrice)),
+      updatedAt: now
+    };
+    if (u.ticker) patch.ticker = String(u.ticker).trim().slice(0, 24);
+    batch.update(ref, patch);
+  });
+  try {
+    await batch.commit();
+  } catch (err) {
+    console.warn('updateHoldingPrices skipped:', err && err.message ? err.message : err);
+  }
+  return null;
+}
+
 async function invoke(action, args) {
   const a = args || [];
   switch (action) {
@@ -672,6 +696,7 @@ async function invoke(action, args) {
     case 'deleteAccount': return deleteAccount(a[0]);
     case 'saveHolding': return saveHolding(a[0]);
     case 'batchSaveHoldings': return batchSaveHoldings(a[0]);
+    case 'updateHoldingPrices': return updateHoldingPrices(a[0]);
     case 'deleteHolding': return deleteHolding(a[0]);
     case 'saveSettings': return saveSettings(a[0]);
     case 'completeOnboarding': return completeOnboarding(a[0]);
@@ -694,6 +719,7 @@ window.PebblFirebase = {
   deleteAccount,
   saveHolding,
   batchSaveHoldings,
+  updateHoldingPrices,
   deleteHolding,
   defaultSettings
 };
