@@ -329,9 +329,8 @@
             <div class="filter-scroll" id="payFilterRow">
               <button type="button" class="chip-btn pay-chip active" data-pay="ALL">전체 수단</button>
               <button type="button" class="chip-btn pay-chip" data-pay="체크">체크/생활비</button>
-              <button type="button" class="chip-btn pay-chip" data-pay="현대">현대 4318</button>
-              <button type="button" class="chip-btn pay-chip" data-pay="삼성">삼성 3278</button>
-              <button type="button" class="chip-btn pay-chip" data-pay="K-패스">K-패스</button>
+              <button type="button" class="chip-btn pay-chip" data-pay="신용카드 A">신용카드 A</button>
+              <button type="button" class="chip-btn pay-chip" data-pay="신용카드 B">신용카드 B</button>
               <button type="button" class="chip-btn pay-chip" data-pay="계좌이체">계좌이체</button>
             </div>
 
@@ -417,8 +416,7 @@
                   <label for="fixCategory">구분</label>
                   <select id="fixCategory">
                     <option value="고정비(자동이체)">고정비(자동이체)</option>
-                    <option value="고정비(현대카드 4318)">고정비(현대카드 4318)</option>
-                    <option value="고정비(삼성카드 3278)">고정비(삼성카드 3278)</option>
+                    <option value="고정비(신용카드)">고정비(신용카드)</option>
                     <option value="비상금/저축">비상금/저축</option>
                     <option value="부채 상환">부채 상환</option>
                   </select>
@@ -427,10 +425,9 @@
                   <label for="fixPayment">결제수단</label>
                   <select id="fixPayment">
                     <option value="계좌이체">계좌이체</option>
-                    <option value="현대카드 4318">현대카드 4318</option>
-                    <option value="삼성카드 3278">삼성카드 3278</option>
+                    <option value="신용카드 A">신용카드 A</option>
+                    <option value="신용카드 B">신용카드 B</option>
                     <option value="체크/생활비">체크/생활비</option>
-                    <option value="우리은행 K-패스">우리은행 K-패스</option>
                     <option value="현금">현금</option>
                   </select>
                 </div>
@@ -554,7 +551,7 @@
       <!-- 1-Line Natural Language Smart Input -->
       <div class="nl-box" id="nlBoxWrap">
         <div class="nl-input-row">
-          <input type="text" id="nlInput" placeholder="한 줄 입력: 예) 어제 커피 4.5천 삼성 / 점심 1만1천 체크" autocomplete="off">
+          <input type="text" id="nlInput" placeholder="한 줄 입력: 예) 어제 커피 4.5천 카드 / 점심 1만 체크" autocomplete="off">
           <button type="button" class="nl-apply-btn" id="nlApplyBtn">적용</button>
         </div>
         <div class="nl-preview" id="nlPreview" style="display:none;"></div>
@@ -596,8 +593,7 @@
             <label for="entryCategory">구분</label>
             <select id="entryCategory" required>
               <option value="변동 생활비">변동 생활비</option>
-              <option value="고정비(현대카드 4318)">고정비(현대카드 4318)</option>
-              <option value="고정비(삼성카드 3278)">고정비(삼성카드 3278)</option>
+              <option value="고정비(신용카드)">고정비(신용카드)</option>
               <option value="고정비(자동이체)">고정비(자동이체)</option>
               <option value="비상금/저축">비상금/저축</option>
               <option value="부채 상환">부채 상환</option>
@@ -608,9 +604,8 @@
             <label for="entryPayment">결제수단</label>
             <select id="entryPayment" required>
               <option value="체크/생활비">체크/생활비</option>
-              <option value="현대카드 4318">현대카드 4318</option>
-              <option value="삼성카드 3278">삼성카드 3278</option>
-              <option value="우리은행 K-패스">우리은행 K-패스</option>
+              <option value="신용카드 A">신용카드 A</option>
+              <option value="신용카드 B">신용카드 B</option>
               <option value="계좌이체">계좌이체</option>
               <option value="현금">현금</option>
             </select>
@@ -862,8 +857,7 @@
             <span class="s-row-title">구분</span>
             <select id="editFixCategory" class="s-inline-select">
               <option value="고정비(자동이체)">고정비(자동이체)</option>
-              <option value="고정비(현대카드 4318)">고정비(현대카드 4318)</option>
-              <option value="고정비(삼성카드 3278)">고정비(삼성카드 3278)</option>
+              <option value="고정비(신용카드)">고정비(신용카드)</option>
               <option value="비상금/저축">비상금/저축</option>
               <option value="부채 상환">부채 상환</option>
             </select>
@@ -872,10 +866,9 @@
             <span class="s-row-title">결제수단</span>
             <select id="editFixPayment" class="s-inline-select">
               <option value="계좌이체">계좌이체</option>
-              <option value="현대카드 4318">현대카드 4318</option>
-              <option value="삼성카드 3278">삼성카드 3278</option>
+              <option value="신용카드 A">신용카드 A</option>
+              <option value="신용카드 B">신용카드 B</option>
               <option value="체크/생활비">체크/생활비</option>
-              <option value="우리은행 K-패스">우리은행 K-패스</option>
               <option value="현금">현금</option>
             </select>
           </label>
@@ -1115,8 +1108,8 @@
           <!-- Legacy Sheet Mode Tabs (shown when connected to legacy Google Sheet) -->
           <div id="legacyCardTabsWrap">
             <div class="sub-tabs settings-card-tabs" id="settingsCardTabs">
-              <button type="button" class="sub-tab-btn active" data-scard="hyundai">현대카드 4318</button>
-              <button type="button" class="sub-tab-btn" data-scard="samsung">삼성카드 3278</button>
+              <button type="button" class="sub-tab-btn active" data-scard="hyundai">카드 1</button>
+              <button type="button" class="sub-tab-btn" data-scard="samsung">카드 2</button>
             </div>
 
             <div class="s-card-pane active" id="sCardPane-hyundai">

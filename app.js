@@ -240,7 +240,7 @@
         if (nm && methods.indexOf(nm) === -1) methods.push(nm);
       });
     } else {
-      ['현대카드 4318', '삼성카드 3278', '우리은행 K-패스'].forEach(function (m) {
+      ['신용카드 A', '신용카드 B'].forEach(function (m) {
         if (methods.indexOf(m) === -1) methods.push(m);
       });
     }
@@ -1208,12 +1208,18 @@
     if (!cards.length) return '';
     const payHay = (String(paymentMethod || '') + ' ' + String(category || '')).toLowerCase();
     const textHay = (String(item || '') + ' ' + String(memo || '') + ' ' + String(category || '')).toLowerCase();
+    const skCounts = {};
+    cards.forEach(function (c) {
+      const sk = String(c && c.name ? c.name : '').trim().toLowerCase().split(/\s+/)[0];
+      if (sk) skCounts[sk] = (skCounts[sk] || 0) + 1;
+    });
     for (let i = 0; i < cards.length; i++) {
       const cc = cards[i];
-      const nameLow = String(cc.name || '').toLowerCase();
+      const nameLow = String(cc.name || '').trim().toLowerCase();
       if (!nameLow) continue;
-      const shortKey = nameLow.split(' ')[0];
-      const cardMatch = payHay.indexOf(nameLow) !== -1 || (shortKey.length >= 2 && payHay.indexOf(shortKey) !== -1);
+      const shortKey = nameLow.split(/\s+/)[0];
+      const useShort = shortKey.length >= 2 && skCounts[shortKey] === 1 && shortKey !== '신용카드' && shortKey !== '카드';
+      const cardMatch = payHay.indexOf(nameLow) !== -1 || (useShort && payHay.indexOf(shortKey) !== -1);
       if (!cardMatch) continue;
       const kws = Array.isArray(cc.excludeKeywords) ? cc.excludeKeywords : [];
       for (let j = 0; j < kws.length; j++) {
@@ -1525,13 +1531,14 @@
     document.getElementById('smsSaveAllBtn').disabled = !checkedItems.length;
     document.getElementById('smsSaveAllBtn').textContent = checkedItems.length + '건 한 번에 저장';
 
-    const cats = ['변동 생활비', '고정비(현대카드 4318)', '고정비(삼성카드 3278)', '고정비(자동이체)', '비상금/저축', '부채 상환', '소득'];
+    const cats = ['변동 생활비', '고정비(신용카드)', '고정비(자동이체)', '비상금/저축', '부채 상환', '소득'];
     const pays = getDynamicPaymentMethods(appData);
 
     document.getElementById('smsReviewList').innerHTML = smsDraftItems.map(function (it, i) {
       const warnHtml = it.warning ? '<span class="sms-warn-tag ' + (it.warningType === 'dup' ? 'dup' : '') + '">' + esc(it.warning) + '</span>' : '';
+      const catOpts = cats.indexOf(it.category) === -1 && it.category ? cats.concat([it.category]) : cats;
       const payOpts = pays.indexOf(it.paymentMethod) === -1 && it.paymentMethod ? pays.concat([it.paymentMethod]) : pays;
-      return '<div class="sms-item-card ' + (it.checked ? '' : 'unchecked') + '" data-sms-idx="' + i + '"><div class="sms-item-top"><input type="checkbox" class="sms-chk" ' + (it.checked ? 'checked' : '') + '><span class="num" style="font-size:12px;font-weight:700;color:var(--ink-sub);">' + esc(it.date) + '</span>' + warnHtml + '</div><div class="sms-edit-grid"><input type="text" class="sms-item-name" value="' + esc(it.item) + '" placeholder="항목명"><input type="number" class="sms-item-amt num" value="' + it.amount + '" placeholder="금액"><select class="sms-item-cat">' + cats.map(function (c) { return '<option value="' + esc(c) + '" ' + (it.category === c ? 'selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select><select class="sms-item-pay">' + payOpts.map(function (p) { return '<option value="' + esc(p) + '" ' + (it.paymentMethod === p ? 'selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></div></div>';
+      return '<div class="sms-item-card ' + (it.checked ? '' : 'unchecked') + '" data-sms-idx="' + i + '"><div class="sms-item-top"><input type="checkbox" class="sms-chk" ' + (it.checked ? 'checked' : '') + '><span class="num" style="font-size:12px;font-weight:700;color:var(--ink-sub);">' + esc(it.date) + '</span>' + warnHtml + '</div><div class="sms-edit-grid"><input type="text" class="sms-item-name" value="' + esc(it.item) + '" placeholder="항목명"><input type="number" class="sms-item-amt num" value="' + it.amount + '" placeholder="금액"><select class="sms-item-cat">' + catOpts.map(function (c) { return '<option value="' + esc(c) + '" ' + (it.category === c ? 'selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select><select class="sms-item-pay">' + payOpts.map(function (p) { return '<option value="' + esc(p) + '" ' + (it.paymentMethod === p ? 'selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></div></div>';
     }).join('');
   }
 
@@ -1809,8 +1816,8 @@
       legacyCardTabsWrap.style.display = editable ? 'none' : 'block';
       if (editable) {
         const cardsArr = Array.isArray(s.cards) ? s.cards : [
-          { id: 'hyundai', name: '현대카드 4318', target: s.cardTarget || 300000, note: s.hyundaiNote || '', autopay: s.hyundaiAutopay || [] },
-          { id: 'samsung', name: '삼성카드 3278', target: s.cardTarget || 300000, note: s.samsungNote || '', autopay: s.samsungAutopay || [] }
+          { id: 'card_a', name: '신용카드 A', target: s.cardTarget || 300000, note: s.hyundaiNote || '', autopay: s.hyundaiAutopay || [] },
+          { id: 'card_b', name: '신용카드 B', target: s.cardTarget || 300000, note: s.samsungNote || '', autopay: s.samsungAutopay || [] }
         ];
         document.getElementById('customCardsEditor').innerHTML = cardsArr.length
           ? cardsArr.map(buildCustomCardRowHtml).join('')
@@ -2924,9 +2931,12 @@
     document.getElementById('entryCategory').addEventListener('change', function (e) {
       const val = e.target.value;
       const pay = document.getElementById('entryPayment');
-      if (val.indexOf('현대') !== -1) { ensureSelectOption(pay, '현대카드 4318'); pay.value = '현대카드 4318'; }
-      else if (val.indexOf('삼성') !== -1) { ensureSelectOption(pay, '삼성카드 3278'); pay.value = '삼성카드 3278'; }
-      else if (val.indexOf('자동이체') !== -1 || val === '비상금/저축' || val === '부채 상환' || val === '소득') pay.value = '계좌이체';
+      if (val === '고정비(신용카드)') {
+        const cards = (appData && appData.settings && Array.isArray(appData.settings.cards)) ? appData.settings.cards : [];
+        const firstCard = cards.length && cards[0].name ? cards[0].name : '신용카드 A';
+        ensureSelectOption(pay, firstCard);
+        pay.value = firstCard;
+      } else if (val.indexOf('자동이체') !== -1 || val === '비상금/저축' || val === '부채 상환' || val === '소득') pay.value = '계좌이체';
       syncEntryExcludePerfUI();
     });
     ['entryPayment', 'entryExcludeCardPerf'].forEach(function (id) {
@@ -3241,8 +3251,8 @@
       if (isEditableCustomMode()) {
         const s0 = appData.settings || {};
         const prevCards = Array.isArray(s0.cards) ? s0.cards : [
-          { id: 'hyundai', billingDay: '익월 12일', autopay: s0.hyundaiAutopay || [] },
-          { id: 'samsung', billingDay: '익월 13일', autopay: s0.samsungAutopay || [] }
+          { id: 'card_a', billingDay: '익월 15일', autopay: s0.hyundaiAutopay || [] },
+          { id: 'card_b', billingDay: '익월 20일', autopay: s0.samsungAutopay || [] }
         ];
         const customCards = Array.from(document.querySelectorAll('#customCardsEditor .custom-card-item')).map(function (row) {
           const cid = row.getAttribute('data-card-id') || ('card_' + Date.now());

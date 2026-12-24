@@ -1,8 +1,8 @@
 /**
  * 피블 (pebbl) Smart Korean Parser
- * 1) parseNaturalLine(text, todayStr) -> 1줄 자연어 빠른 입력 ("어제 스타벅스 4.5천 삼성")
+ * 1) parseNaturalLine(text, todayStr) -> 1줄 자연어 빠른 입력 ("어제 스타벅스 4.5천 카드")
  * 2) parseBulkSmsAndStatement(rawText, todayStr, existingItems) -> 문자·명세서 대량 복붙 자동 분석
- *    - 결제수단 자동 감지 (현대 4318 / 삼성 3278 / 우리 K-패스 / 체크 / 계좌이체)
+ *    - 결제수단 자동 감지 (신용카드 / 체크카드 / 계좌이체 / 현금)
  *    - 수입(입금/급여/환급) & 저축(CMA/적금/상환) 자동 분류
  *    - 누적/잔액/한도/포인트 금액 오탐 차단
  *    - 취소·거절·환불 및 중복 내역 자동 감지 후 체크 해제
@@ -20,10 +20,13 @@
 
   function detectPaymentMethod(text) {
     const s = String(text || '').toLowerCase();
-    if (/현대|4318/.test(s)) return '현대카드 4318';
-    if (/삼성|3278/.test(s)) return '삼성카드 3278';
-    if (/k-?패스|케이패스|우리카드|우리체크|우리은행/.test(s)) return '우리은행 K-패스';
-    if (/체크|생활비|토스뱅크|카카오뱅크|신한체크|국민체크/.test(s)) return '체크/생활비';
+    if (/현대카드|현대/.test(s)) return '현대카드';
+    if (/삼성카드|삼성/.test(s)) return '삼성카드';
+    if (/신한카드/.test(s)) return '신한카드';
+    if (/국민카드|kb카드/.test(s)) return 'KB국민카드';
+    if (/우리카드/.test(s)) return '우리카드';
+    if (/체크|생활비|토스뱅크|카카오뱅크|신한체크|국민체크|우리체크/.test(s)) return '체크/생활비';
+    if (/신용카드|카드/.test(s)) return '신용카드 A';
     if (/현금/.test(s)) return '현금';
     if (/계좌이체|자동이체|오픈뱅킹|이체|입금|출금|송금/.test(s)) return '계좌이체';
     return '체크/생활비';
@@ -46,15 +49,11 @@
     }
 
     // 고정비 카드/자동이체 매칭
-    if (/(google\s*ai|ai\s*pro|구글\s*ai|aia|치아보험|톡클라우드|talkcloud)/.test(s)) {
-      return { recordType: 'expense', category: '고정비(현대카드 4318)' };
-    }
-    if (/(skt|통신비|요금제|t우주|티우주|우주패스)/.test(s)) {
-      return { recordType: 'expense', category: '고정비(삼성카드 3278)' };
-    }
-    if (/(월세|관리비|전기세|가스비|수도세|인터넷|넷플릭스|유튜브\s*프리미엄|스포티파이|보험료)/.test(s)) {
-      if (paymentMethod === '현대카드 4318') return { recordType: 'expense', category: '고정비(현대카드 4318)' };
-      if (paymentMethod === '삼성카드 3278') return { recordType: 'expense', category: '고정비(삼성카드 3278)' };
+    if (/(월세|관리비|전기세|가스비|수도세|인터넷|통신비|요금제|넷플릭스|유튜브\s*프리미엄|스포티파이|ott|구독|보험료)/.test(s)) {
+      const pmLow = String(paymentMethod || '').toLowerCase();
+      if (pmLow && pmLow.indexOf('카드') !== -1 && pmLow.indexOf('체크') === -1) {
+        return { recordType: 'expense', category: '고정비(신용카드)' };
+      }
       return { recordType: 'expense', category: '고정비(자동이체)' };
     }
 
@@ -122,7 +121,7 @@
 
   /**
    * 1) 한 줄 자연어 빠른 입력 파서
-   * 예: "어제 스타벅스 4.5천 삼성" / "점심 제육덮밥 1만1천 체크" / "월급 325만"
+   * 예: "어제 스타벅스 4.5천 카드" / "점심 식사 1만 체크" / "월급 300만"
    */
   function parseNaturalLine(input, todayStr) {
     const raw = String(input || '').trim();
@@ -138,12 +137,15 @@
     // 결제수단 키워드 추출 및 항목명에서 제거
     let paymentMethod = '체크/생활비';
     const pmPatterns = [
-      { re: /(?:현대카드|현대|4318)/gi, pm: '현대카드 4318' },
-      { re: /(?:삼성카드|삼성|3278)/gi, pm: '삼성카드 3278' },
-      { re: /(?:k-?패스|케이패스|우리카드)/gi, pm: '우리은행 K-패스' },
+      { re: /(?:현대카드|현대)/gi, pm: '현대카드' },
+      { re: /(?:삼성카드|삼성)/gi, pm: '삼성카드' },
+      { re: /(?:신한카드)/gi, pm: '신한카드' },
+      { re: /(?:국민카드|kb카드)/gi, pm: 'KB국민카드' },
+      { re: /(?:우리카드)/gi, pm: '우리카드' },
       { re: /(?:계좌이체|이체)/gi, pm: '계좌이체' },
       { re: /(?:현금)/gi, pm: '현금' },
-      { re: /(?:체크카드|체크|생활비)/gi, pm: '체크/생활비' }
+      { re: /(?:체크카드|체크|생활비)/gi, pm: '체크/생활비' },
+      { re: /(?:신용카드|카드)/gi, pm: '신용카드 A' }
     ];
     for (let i = 0; i < pmPatterns.length; i++) {
       if (pmPatterns[i].re.test(rest)) {
@@ -234,7 +236,7 @@
       .replace(/\d{1,2}:\d{2}(?::\d{2})?/g, ' ')
       .replace(/\d{4}[-./]\d{1,2}[-./]\d{1,2}/g, ' ')
       .replace(/\d{3,4}-\*{2,4}-\*{2,4}-\d{3,4}/g, ' ')
-      .replace(/\b(?:4318|3278)\b/g, ' ');
+      .replace(/(?:카드|승인)\s*\d{4}\b/g, ' ');
 
     // 1순위: '원'이 붙은 금액
     const wonMatches = cleaned.match(/-?\d{1,3}(?:,\d{3})+\s*원|-?\d{3,8}\s*원/g);
@@ -266,7 +268,6 @@
       .replace(/(?:^|\s)\d{1,2}[/.]\d{1,2}(?=\s|$)/g, ' ')
       .replace(/\d{2,4}\*+\d{2,4}|\*{2,}/g, ' ')
       .replace(/(?:현대카드|삼성카드|신한카드|국민카드|KB국민|우리카드|하나카드|롯데카드|농협카드|NH농협|비씨카드|BC카드|카카오뱅크|토스뱅크|케이뱅크|기업은행|IBK|하나은행|우리은행|신한은행|국민은행)\s*\d*/gi, ' ')
-      .replace(/\b(?:4318|3278)\b/g, ' ')
       .replace(/(?:체크카드|신용카드|법인카드|승인취소|결제취소|승인거절|승인|결제|일시불|할부\d*개월|\d+개월|취소|거절|사용|출금|입금|자동이체|체크|본인|님)/gi, ' ')
       // 카드 소유자 이름 마스킹 패턴 (예: 홍*동, 김*수, 이길*)
       .replace(/[가-힣]\*[가-힣]?/g, ' ');

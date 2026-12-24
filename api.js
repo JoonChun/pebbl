@@ -9,7 +9,7 @@
 
   const API_URL_KEY = 'pebbl_api_url_v1';
   const API_PIN_KEY = 'pebbl_api_pin_v1';
-  const DEMO_STATE_KEY = 'pebbl_demo_state_v1';
+  const DEMO_STATE_KEY = 'pebbl_demo_state_v2';
   const MODE_PREF_KEY = 'pebbl_mode_pref_v1';
   const LEGACY_URL_KEYS = ['chagok_api_url_v1', 'joonmoney_api_url_v4'];
   const LEGACY_PIN_KEYS = ['chagok_api_pin_v1', 'joonmoney_api_pin_v4'];
@@ -155,81 +155,97 @@
       settings: {
         weeklyDebitLimit: 150000,
         cmaGoal: 3000000,
-        cmaPlannedAdd: 260000,
-        paydayDay: 24,
+        cmaPlannedAdd: 200000,
+        paydayDay: 25,
+        paydayAdvanceOnHoliday: true,
+        trackDebt: false,
         revolvingAlertThreshold: 2000000,
-        revolvingPlannedPay: 1200000,
+        revolvingPlannedPay: 0,
         cardTarget: 300000,
-        hyundaiNote: '리볼빙 완납 전까지 신규 결제 중단 권장',
-        samsungNote: '무이자 할부 75,400원 실적 제외',
-        hyundaiAutopay: [
-          { name: 'Google AI Pro', amount: 29000, keywords: ['google ai', 'ai pro', '구글 ai'] },
-          { name: 'AIA 치아보험', amount: 26997, keywords: ['aia', '치아보험'] },
-          { name: '톡클라우드', amount: 2200, keywords: ['톡클라우드', 'talkcloud'] }
-        ],
-        samsungAutopay: [
-          { name: 'SKT 통신비', amount: 54940, keywords: ['skt', '통신비', '요금제'] },
-          { name: 'T우주', amount: 18900, keywords: ['t우주', '티우주', '우주패스'] }
+        hyundaiNote: '',
+        samsungNote: '',
+        hyundaiAutopay: [],
+        samsungAutopay: [],
+        cards: [
+          {
+            id: 'card_a',
+            name: '신용카드 A',
+            billingDay: '익월 15일',
+            target: 300000,
+            note: '',
+            excludeKeywords: ['택시', '관리비'],
+            autopay: [
+              { name: '통신비', amount: 45000, keywords: ['통신비', '휴대폰'] },
+              { name: '음악 구독', amount: 11000, keywords: ['음악', '구독'] }
+            ]
+          },
+          {
+            id: 'card_b',
+            name: '신용카드 B',
+            billingDay: '익월 20일',
+            target: 300000,
+            note: '',
+            excludeKeywords: ['택시', '세금'],
+            autopay: [
+              { name: 'OTT 구독', amount: 13500, keywords: ['ott', '넷플릭스'] }
+            ]
+          }
         ],
         fixedExpenses: [
-          { id: 'fix_rent', name: '월세 + 관리비', amount: 520000, day: 10, category: '고정비(자동이체)', paymentMethod: '계좌이체' },
-          { id: 'fix_google_ai', name: 'Google AI Pro', amount: 29000, day: 15, category: '고정비(현대카드 4318)', paymentMethod: '현대카드 4318' },
-          { id: 'fix_aia', name: 'AIA 치아보험', amount: 26997, day: 15, category: '고정비(현대카드 4318)', paymentMethod: '현대카드 4318' },
-          { id: 'fix_talkcloud', name: '톡클라우드', amount: 2200, day: 15, category: '고정비(현대카드 4318)', paymentMethod: '현대카드 4318' },
-          { id: 'fix_skt', name: 'SKT 통신비', amount: 54940, day: 18, category: '고정비(삼성카드 3278)', paymentMethod: '삼성카드 3278' },
-          { id: 'fix_tu', name: 'T우주', amount: 18900, day: 18, category: '고정비(삼성카드 3278)', paymentMethod: '삼성카드 3278' }
+          { id: 'fix_rent', name: '월세·관리비', amount: 500000, day: 10, category: '고정비(자동이체)', paymentMethod: '계좌이체' },
+          { id: 'fix_tel', name: '통신비', amount: 45000, day: 15, category: '고정비(신용카드)', paymentMethod: '신용카드 A' },
+          { id: 'fix_music', name: '음악 구독', amount: 11000, day: 15, category: '고정비(신용카드)', paymentMethod: '신용카드 A' },
+          { id: 'fix_ott', name: 'OTT 구독', amount: 13500, day: 20, category: '고정비(신용카드)', paymentMethod: '신용카드 B' }
         ],
         quickPresets: [
-          { label: '커피', item: '스타벅스 아메리카노', amount: 4500, category: '변동 생활비', paymentMethod: '체크/생활비' },
-          { label: '점심', item: '점심 식사', amount: 10500, category: '변동 생활비', paymentMethod: '체크/생활비' },
-          { label: '편의점', item: '편의점 간식', amount: 5200, category: '변동 생활비', paymentMethod: '체크/생활비' },
-          { label: '교통', item: '지하철/버스', amount: 1550, category: '변동 생활비', paymentMethod: '우리은행 K-패스' },
-          { label: 'CMA 저축', item: 'CMA 비상금 이체', amount: 260000, category: '비상금/저축', paymentMethod: '계좌이체' }
+          { label: '커피', item: '아메리카노', amount: 4500, category: '변동 생활비', paymentMethod: '체크/생활비' },
+          { label: '점심', item: '점심 식사', amount: 10000, category: '변동 생활비', paymentMethod: '체크/생활비' },
+          { label: '편의점', item: '편의점 간식', amount: 4800, category: '변동 생활비', paymentMethod: '체크/생활비' },
+          { label: '교통', item: '지하철·버스', amount: 1550, category: '변동 생활비', paymentMethod: '체크/생활비' },
+          { label: '비상금', item: '비상금 적립', amount: 200000, category: '비상금/저축', paymentMethod: '계좌이체' }
         ]
       },
       accounts: [
-        { rowIndex: 14, name: 'CMA 비상금 (미래에셋)', amount: 2140000, note: '비상금 목표 300만 원', isDebt: false, isCma: true },
-        { rowIndex: 15, name: '생활비 체크 통장', amount: 485000, note: '주간 15만 원 예산', isDebt: false, isCma: false },
-        { rowIndex: 16, name: '고정비 예비 통장', amount: 620000, note: '카드/공과금 대기', isDebt: false, isCma: false },
-        { rowIndex: 17, name: '주택청약종합저축', amount: 3400000, note: '월 10만 원 납입', isDebt: false, isCma: false },
-        { rowIndex: 18, name: '현대카드 4318 리볼빙', amount: -2350000, note: '부채 · 최우선 상환', isDebt: true, isCma: false }
+        { rowIndex: 14, name: '비상금 CMA', amount: 1800000, note: '비상금 목표 300만 원', accountType: 'cma', isDebt: false, isCma: true },
+        { rowIndex: 15, name: '생활비 체크 통장', amount: 650000, note: '주간 15만 원 예산', accountType: 'cash', isDebt: false, isCma: false },
+        { rowIndex: 16, name: '고정비 예비 통장', amount: 800000, note: '월세·공과금 대기', accountType: 'cash', isDebt: false, isCma: false },
+        { rowIndex: 17, name: '적금 통장', amount: 2400000, note: '매월 20만 원 납입', accountType: 'saving', isDebt: false, isCma: false }
       ],
       etfs: [
-        { id: 'etf_1', name: 'TIGER 미국S&P500', ticker: '360750', qty: 185, avgPrice: 18200, buyAmount: 3367000, currentPrice: 20450, evalAmount: 3783250, profitLoss: 416250, returnRate: 0.1236, weight: 0.442 },
-        { id: 'etf_2', name: 'TIGER 미국나스닥100', ticker: '133690', qty: 22, avgPrice: 112500, buyAmount: 2475000, currentPrice: 126800, evalAmount: 2789600, profitLoss: 314600, returnRate: 0.1271, weight: 0.326 },
-        { id: 'etf_3', name: 'ACE 미국배당다우존스', ticker: '402970', qty: 105, avgPrice: 11900, buyAmount: 1249500, currentPrice: 12520, evalAmount: 1314600, profitLoss: 65100, returnRate: 0.0521, weight: 0.154 },
-        { id: 'etf_4', name: 'KODEX CD금리액티브(합성)', ticker: '459580', qty: 6, avgPrice: 105200, buyAmount: 631200, currentPrice: 111200, evalAmount: 667200, profitLoss: 36000, returnRate: 0.0570, weight: 0.078 }
+        { id: 'etf_1', name: 'S&P500 ETF', ticker: '360750', qty: 50, avgPrice: 19000, buyAmount: 950000, currentPrice: 20500, evalAmount: 1025000, profitLoss: 75000, returnRate: 75000 / 950000, weight: 0.374 },
+        { id: 'etf_2', name: '나스닥100 ETF', ticker: '133690', qty: 10, avgPrice: 115000, buyAmount: 1150000, currentPrice: 122000, evalAmount: 1220000, profitLoss: 70000, returnRate: 70000 / 1150000, weight: 0.445 },
+        { id: 'etf_3', name: '미국배당 ETF', ticker: '402970', qty: 40, avgPrice: 12000, buyAmount: 480000, currentPrice: 12400, evalAmount: 496000, profitLoss: 16000, returnRate: 16000 / 480000, weight: 0.181 }
       ],
       entries: [
-        { rowIndex: 10, date: today, category: '변동 생활비', item: '점심 제육덮밥', amount: 11000, memo: '회사 근처', paymentMethod: '체크/생활비' },
-        { rowIndex: 11, date: today, category: '변동 생활비', item: '스타벅스 아메리카노', amount: 4500, memo: '-', paymentMethod: '체크/생활비' },
-        { rowIndex: 12, date: dayAgo(1), category: '변동 생활비', item: '마트 장보기', amount: 34800, memo: '주간 식재료', paymentMethod: '체크/생활비' },
-        { rowIndex: 13, date: dayAgo(1), category: '변동 생활비', item: '지하철/버스', amount: 3100, memo: '출퇴근', paymentMethod: '우리은행 K-패스' },
-        { rowIndex: 14, date: ym + '-18', category: '고정비(삼성카드 3278)', item: 'SKT 통신비', amount: 54940, memo: '자동납부', paymentMethod: '삼성카드 3278' },
-        { rowIndex: 15, date: ym + '-17', category: '변동 생활비', item: '생필품 쿠팡', amount: 89000, memo: '세제/휴지', paymentMethod: '삼성카드 3278' },
-        { rowIndex: 16, date: ym + '-15', category: '고정비(현대카드 4318)', item: 'Google AI Pro', amount: 29000, memo: '구독', paymentMethod: '현대카드 4318' },
-        { rowIndex: 17, date: ym + '-12', category: '변동 생활비', item: '겨울 니트 구매', amount: 68000, memo: '무신사', paymentMethod: '삼성카드 3278' },
-        { rowIndex: 18, date: ym + '-10', category: '고정비(자동이체)', item: '월세 + 관리비', amount: 520000, memo: '매월 10일', paymentMethod: '계좌이체' },
-        { rowIndex: 19, date: ym + '-08', category: '비상금/저축', item: 'CMA 비상금 추가 저축', amount: 200000, memo: '여윳돈 이체', paymentMethod: '계좌이체' },
-        { rowIndex: 20, date: ym + '-05', category: '소득', item: '부수입/환급금', amount: 185000, memo: 'K-패스 환급 포함', paymentMethod: '계좌이체' },
-        { rowIndex: 21, date: m1 + '-24', category: '소득', item: '월급 실수령', amount: 3250000, memo: '-', paymentMethod: '계좌이체' },
-        { rowIndex: 22, date: m1 + '-24', category: '부채 상환', item: '리볼빙 중도 상환', amount: 1200000, memo: '즉시결제', paymentMethod: '계좌이체' },
-        { rowIndex: 23, date: m1 + '-18', category: '변동 생활비', item: '전월 식비·생활비', amount: 486000, memo: '-', paymentMethod: '체크/생활비' },
-        { rowIndex: 24, date: m1 + '-10', category: '고정비(자동이체)', item: '월세 + 고정비', amount: 575000, memo: '-', paymentMethod: '계좌이체' },
-        { rowIndex: 25, date: m2 + '-15', category: '변동 생활비', item: '생활비 합계', amount: 448000, memo: '-', paymentMethod: '체크/생활비' },
-        { rowIndex: 26, date: m2 + '-10', category: '고정비(자동이체)', item: '월세 및 고정비', amount: 615000, memo: '-', paymentMethod: '계좌이체' },
-        { rowIndex: 27, date: m3 + '-18', category: '변동 생활비', item: '명절/생활비', amount: 582000, memo: '-', paymentMethod: '체크/생활비' },
-        { rowIndex: 28, date: m3 + '-10', category: '고정비(자동이체)', item: '월세 및 고정비', amount: 610000, memo: '-', paymentMethod: '계좌이체' },
-        { rowIndex: 29, date: m4 + '-20', category: '변동 생활비', item: '휴가/생활비', amount: 515000, memo: '-', paymentMethod: '체크/생활비' },
-        { rowIndex: 30, date: m4 + '-10', category: '고정비(자동이체)', item: '월세 및 고정비', amount: 605000, memo: '-', paymentMethod: '계좌이체' },
-        { rowIndex: 31, date: m5 + '-19', category: '변동 생활비', item: '생활비', amount: 398000, memo: '-', paymentMethod: '체크/생활비' },
-        { rowIndex: 32, date: m5 + '-10', category: '고정비(자동이체)', item: '월세 및 고정비', amount: 602000, memo: '-', paymentMethod: '계좌이체' }
+        { rowIndex: 10, date: today, category: '변동 생활비', item: '점심 식사', amount: 10000, memo: '식당', paymentMethod: '체크/생활비' },
+        { rowIndex: 11, date: today, category: '변동 생활비', item: '아메리카노', amount: 4500, memo: '-', paymentMethod: '체크/생활비' },
+        { rowIndex: 12, date: dayAgo(1), category: '변동 생활비', item: '마트 장보기', amount: 32000, memo: '식재료', paymentMethod: '체크/생활비' },
+        { rowIndex: 13, date: dayAgo(1), category: '변동 생활비', item: '지하철·버스', amount: 3100, memo: '출퇴근', paymentMethod: '체크/생활비' },
+        { rowIndex: 14, date: ym + '-15', category: '고정비(신용카드)', item: '통신비', amount: 45000, memo: '자동납부', paymentMethod: '신용카드 A' },
+        { rowIndex: 15, date: ym + '-14', category: '변동 생활비', item: '생필품 구매', amount: 58000, memo: '생활용품', paymentMethod: '신용카드 A' },
+        { rowIndex: 16, date: ym + '-12', category: '고정비(신용카드)', item: 'OTT 구독', amount: 13500, memo: '월간 구독', paymentMethod: '신용카드 B' },
+        { rowIndex: 17, date: ym + '-11', category: '변동 생활비', item: '의류 쇼핑', amount: 65000, memo: '계절 의류', paymentMethod: '신용카드 B' },
+        { rowIndex: 18, date: ym + '-10', category: '고정비(자동이체)', item: '월세·관리비', amount: 500000, memo: '매월 10일', paymentMethod: '계좌이체' },
+        { rowIndex: 19, date: ym + '-08', category: '비상금/저축', item: '비상금 적립', amount: 200000, memo: 'CMA 이체', paymentMethod: '계좌이체' },
+        { rowIndex: 20, date: ym + '-05', category: '소득', item: '부수입·환급', amount: 120000, memo: '-', paymentMethod: '계좌이체' },
+        { rowIndex: 21, date: m1 + '-25', category: '소득', item: '월급', amount: 3000000, memo: '-', paymentMethod: '계좌이체' },
+        { rowIndex: 23, date: m1 + '-18', category: '변동 생활비', item: '전월 생활비', amount: 460000, memo: '-', paymentMethod: '체크/생활비' },
+        { rowIndex: 24, date: m1 + '-10', category: '고정비(자동이체)', item: '월세·고정비', amount: 560000, memo: '-', paymentMethod: '계좌이체' },
+        { rowIndex: 25, date: m2 + '-15', category: '변동 생활비', item: '생활비 합계', amount: 440000, memo: '-', paymentMethod: '체크/생활비' },
+        { rowIndex: 26, date: m2 + '-10', category: '고정비(자동이체)', item: '월세·고정비', amount: 560000, memo: '-', paymentMethod: '계좌이체' },
+        { rowIndex: 27, date: m3 + '-18', category: '변동 생활비', item: '생활비 합계', amount: 510000, memo: '-', paymentMethod: '체크/생활비' },
+        { rowIndex: 28, date: m3 + '-10', category: '고정비(자동이체)', item: '월세·고정비', amount: 560000, memo: '-', paymentMethod: '계좌이체' },
+        { rowIndex: 29, date: m4 + '-20', category: '변동 생활비', item: '생활비 합계', amount: 480000, memo: '-', paymentMethod: '체크/생활비' },
+        { rowIndex: 30, date: m4 + '-10', category: '고정비(자동이체)', item: '월세·고정비', amount: 560000, memo: '-', paymentMethod: '계좌이체' },
+        { rowIndex: 31, date: m5 + '-19', category: '변동 생활비', item: '생활비 합계', amount: 430000, memo: '-', paymentMethod: '체크/생활비' },
+        { rowIndex: 32, date: m5 + '-10', category: '고정비(자동이체)', item: '월세·고정비', amount: 560000, memo: '-', paymentMethod: '계좌이체' }
       ]
     };
   }
 
   let demoState = (function () {
     try {
+      localStorage.removeItem('pebbl_demo_state_v1');
       const raw = localStorage.getItem(DEMO_STATE_KEY);
       if (raw) return JSON.parse(raw);
     } catch (e) {}
@@ -460,17 +476,25 @@
       return { key: key, title: title, billingDay: due || '', target: Number(targetAmt || s.cardTarget || 300000), logged: logged, excludedTotal: excludedTotal, excludedCount: excludedCount, excludeKeywords: exKw, autoPayTotal: apTot, autoPayMatchedTotal: apMat, autoPayRemaining: apRem, projectedTotal: logged + apRem, autoPayItems: apItems, note: note || '' };
     }
 
-    // Dynamic custom cards (falls back to legacy Hyundai/Samsung only when settings.cards is undefined)
+    // Dynamic custom cards (falls back to generic sample cards only when settings.cards is undefined)
     const cardConfigs = Array.isArray(s.cards) ? s.cards : [
-      { id: 'hyundai', name: '현대카드 4318', billingDay: '익월 12일', target: s.cardTarget || 300000, note: s.hyundaiNote || '', autopay: s.hyundaiAutopay || [], excludeKeywords: [] },
-      { id: 'samsung', name: '삼성카드 3278', billingDay: '익월 13일', target: s.cardTarget || 300000, note: s.samsungNote || '', autopay: s.samsungAutopay || [], excludeKeywords: [] }
+      { id: 'card_a', name: '신용카드 A', billingDay: '익월 15일', target: s.cardTarget || 300000, note: s.hyundaiNote || '', autopay: s.hyundaiAutopay || [], excludeKeywords: [] },
+      { id: 'card_b', name: '신용카드 B', billingDay: '익월 20일', target: s.cardTarget || 300000, note: s.samsungNote || '', autopay: s.samsungAutopay || [], excludeKeywords: [] }
     ];
+    const shortKeyCounts = {};
+    cardConfigs.forEach(function (cc) {
+      const sk = String(cc.name || '').trim().toLowerCase().split(/\s+/)[0];
+      if (sk) shortKeyCounts[sk] = (shortKeyCounts[sk] || 0) + 1;
+    });
     const cardList = cardConfigs.map(function (cc) {
-      const nameLow = String(cc.name || '').toLowerCase();
-      const shortKey = nameLow.split(' ')[0];
+      const nameLow = String(cc.name || '').trim().toLowerCase();
+      const shortKey = nameLow.split(/\s+/)[0];
+      const useShortKey = shortKey.length >= 2 && shortKeyCounts[shortKey] === 1 && shortKey !== '신용카드' && shortKey !== '카드';
       const matchedList = curMonthExpenses.filter(function (e) {
-        const hay = (String(e.paymentMethod || '') + ' ' + String(e.category || '')).toLowerCase();
-        return hay.indexOf(nameLow) !== -1 || (shortKey.length >= 2 && hay.indexOf(shortKey) !== -1);
+        const payLow = String(e.paymentMethod || '').toLowerCase();
+        const catLow = String(e.category || '').toLowerCase();
+        const hay = payLow + ' ' + catLow;
+        return (nameLow && hay.indexOf(nameLow) !== -1) || (useShortKey && hay.indexOf(shortKey) !== -1);
       });
       return buildCard(cc.id || cc.name, cc.name, cc.billingDay || '', cc.target || s.cardTarget || 300000, matchedList, cc.autopay || [], cc.note || '', cc.excludeKeywords || []);
     });
@@ -494,10 +518,10 @@
     const hhmmss = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':00';
 
     const paydayItems = (Array.isArray(s.paydayPlan) && s.paydayPlan.length) ? s.paydayPlan : [
-      { label: '월급 실수령액', amount: 3250000, ratio: 1.0, note: '매월 ' + Number(s.paydayDay || 25) + '일 입금' },
-      { label: '고정비 예비 통장 (월세·카드)', amount: 950000, ratio: 950000 / 3250000, note: '고정지출 대기' },
-      { label: '주간 생활비 체크 통장', amount: Number(s.weeklyDebitLimit || 150000) * 4, ratio: (Number(s.weeklyDebitLimit || 150000) * 4) / 3250000, note: '주 ' + (Number(s.weeklyDebitLimit || 150000) / 10000) + '만 원 × 4주' },
-      { label: 'CMA 비상금 적립', amount: Number(s.cmaPlannedAdd || 0), ratio: Number(s.cmaPlannedAdd || 0) / 3250000, note: '목표 ' + (Number(s.cmaGoal || 3000000) / 10000) + '만 원' }
+      { label: '월급 실수령액', amount: 3000000, ratio: 1.0, note: '매월 ' + Number(s.paydayDay || 25) + '일 입금' },
+      { label: '고정비 예비 통장 (월세·카드)', amount: 800000, ratio: 800000 / 3000000, note: '고정지출 대기' },
+      { label: '주간 생활비 체크 통장', amount: Number(s.weeklyDebitLimit || 150000) * 4, ratio: (Number(s.weeklyDebitLimit || 150000) * 4) / 3000000, note: '주 ' + (Number(s.weeklyDebitLimit || 150000) / 10000) + '만 원 × 4주' },
+      { label: 'CMA 비상금 적립', amount: Number(s.cmaPlannedAdd || 0), ratio: Number(s.cmaPlannedAdd || 0) / 3000000, note: '목표 ' + (Number(s.cmaGoal || 3000000) / 10000) + '만 원' }
     ];
 
     return {
