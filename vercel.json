@@ -1,4 +1,12 @@
 {
+  "functions": {
+    "api/generate-character.js": {
+      "maxDuration": 60
+    },
+    "api/scan-image.js": {
+      "maxDuration": 30
+    }
+  },
   "headers": [
     {
       "source": "/(index.html|sw.js|app.js|api.js|firebase-sync.js|firebase-applet-config.json|parser.js|character.js|styles.css|manifest.json)",

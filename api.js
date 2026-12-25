@@ -556,7 +556,7 @@
           totalProfitLoss: isaPnl,
           totalReturnRate: isaBuy > 0 ? isaPnl / isaBuy : 0,
           totalWeight: normalizedEtfs.length ? 1 : 0,
-          note: o.isaNote || '데모 모드 · Google 로그인으로 나만의 클라우드 가계부를 바로 시작해 보세요'
+          note: o.isaNote || '체험 모드 · Google 로그인으로 나만의 클라우드 가계부를 바로 시작해 보세요'
         }
       },
       accounts: JSON.parse(JSON.stringify(rawAccounts)),

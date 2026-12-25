@@ -4,7 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="description" content="피블(pebbl) - 개인 자산·예산·카드실적·보유 종목·영수증 AI 스캔 PWA 가계부">
+  <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#F5F4F0">
+  <script>
+    (function () {
+      var pref = null;
+      try { pref = localStorage.getItem('pebbl_theme'); } catch (e) {}
+      var meta = document.querySelector('meta[name="color-scheme"]');
+      if (meta) meta.content = (pref === 'light' || pref === 'dark') ? pref : 'light dark';
+      var isDark = pref === 'dark' || (pref !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+      var tc = document.querySelector('meta[name="theme-color"]');
+      if (tc) tc.content = isDark ? '#111315' : '#F5F4F0';
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>피블 · 개인 자산 &amp; 예산 트래커</title>
@@ -393,12 +406,13 @@
         <!-- SUB 4: 고정지출 1탭 반영 -->
         <div class="sub-view" id="sub-fixed">
           <div class="home-section">
-            <div class="section-head">
-              <div>
-                <h2 class="section-title">등록된 월 고정지출</h2>
-                <div class="tile-meta num" id="fixedTotalMeta" style="margin-top:2px;">월 합계 -</div>
-              </div>
+            <div class="section-head fixed-head">
+              <h2 class="section-title">등록된 월 고정지출</h2>
               <button type="button" class="inline-action-link" id="bulkApplyFixedBtn">미반영 한 번에 반영</button>
+            </div>
+            <div class="fixed-meta-bar">
+              <span class="tile-meta num" id="fixedTotalMeta">월 합계 -</span>
+              <span class="tile-meta fixed-edit-hint">항목 탭하여 수정</span>
             </div>
             <div id="fixedExpenseList"></div>
           </div>
@@ -560,7 +574,7 @@
 
   <!-- MODAL 1: Quick Entry / Edit Sheet (with 1-Line NL Parser!) -->
   <div class="modal-backdrop" id="entryModal" role="dialog" aria-modal="true" aria-labelledby="entrySheetTitle">
-    <div class="sheet">
+    <div class="sheet sheet-sticky-foot">
       <div class="sheet-handle"></div>
       <div class="sheet-head">
         <h2 class="sheet-title" id="entrySheetTitle">빠른 기록</h2>
@@ -570,99 +584,106 @@
         </div>
       </div>
 
-      <!-- 1-Line Natural Language Smart Input -->
-      <div class="nl-box" id="nlBoxWrap">
-        <div class="nl-input-row">
-          <input type="text" id="nlInput" placeholder="한 줄 입력: 예) 어제 커피 4.5천 카드 / 점심 1만 체크" autocomplete="off">
-          <button type="button" class="nl-apply-btn" id="nlApplyBtn">적용</button>
+      <form id="entryForm" class="entry-form-shell">
+        <div class="sheet-scroll">
+          <!-- 1-Line Natural Language Smart Input -->
+          <div class="nl-box" id="nlBoxWrap">
+            <div class="nl-input-row">
+              <input type="text" id="nlInput" placeholder="예) 어제 커피 4.5천 카드, 점심 1만 체크" autocomplete="off">
+              <button type="button" class="nl-apply-btn" id="nlApplyBtn">적용</button>
+            </div>
+            <div class="nl-preview" id="nlPreview" style="display:none;"></div>
+          </div>
+
+          <div class="seg-control" id="entryTypeSeg">
+            <button type="button" class="seg-btn active" data-type="expense">지출</button>
+            <button type="button" class="seg-btn" data-type="saving">저축 · 상환</button>
+            <button type="button" class="seg-btn" data-type="income">소득</button>
+          </div>
+
+          <div class="preset-scroll-wrap" id="quickPresetWrap">
+            <div class="preset-row" id="quickPresetRow"></div>
+          </div>
+
+          <input type="hidden" id="entryRowIndex" value="">
+          <div class="amount-box">
+            <label for="entryAmount" style="display:block;font-size:11px;font-weight:700;color:var(--ink-muted);margin-bottom:3px;">금액</label>
+            <div class="amount-input-row">
+              <input type="text" inputmode="numeric" id="entryAmount" class="num" placeholder="0" autocomplete="off" required>
+              <span class="amount-unit">원</span>
+            </div>
+          </div>
+
+          <div class="quick-amt-row" id="quickAmtRow">
+            <button type="button" class="quick-amt-btn num" data-add="1000">+1천</button>
+            <button type="button" class="quick-amt-btn num" data-add="5000">+5천</button>
+            <button type="button" class="quick-amt-btn num" data-add="10000">+1만</button>
+            <button type="button" class="quick-amt-btn num" data-add="50000">+5만</button>
+            <button type="button" class="quick-amt-btn" data-add="CLEAR">초기화</button>
+          </div>
+
+          <div class="form-grid">
+            <div class="field full">
+              <label for="entryItem">항목</label>
+              <input type="text" id="entryItem" list="recentItemsDatalist" placeholder="예: 점심 식사, 스타벅스, 월급" required>
+              <datalist id="recentItemsDatalist"></datalist>
+            </div>
+            <div class="field">
+              <label for="entryCategory">구분</label>
+              <select id="entryCategory" required>
+                <option value="변동 생활비">변동 생활비</option>
+                <option value="고정비(신용카드)">고정비(신용카드)</option>
+                <option value="고정비(자동이체)">고정비(자동이체)</option>
+                <option value="기부">기부</option>
+                <option value="비상금/저축">비상금/저축</option>
+                <option value="부채 상환">부채 상환</option>
+                <option value="소득">소득</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="entryPayment">결제수단</label>
+              <select id="entryPayment" required>
+                <option value="체크/생활비">체크/생활비</option>
+                <option value="신용카드 A">신용카드 A</option>
+                <option value="신용카드 B">신용카드 B</option>
+                <option value="계좌이체">계좌이체</option>
+                <option value="현금">현금</option>
+              </select>
+            </div>
+            <div class="field full entry-card-match-hint" id="entryCardMatchHint" style="display:none;"></div>
+            <div class="field">
+              <label for="entryDate">날짜</label>
+              <input type="date" id="entryDate" required>
+            </div>
+            <div class="field">
+              <label for="entryMemo">메모</label>
+              <input type="text" id="entryMemo" placeholder="선택 입력">
+            </div>
+            <div class="field full" id="syncAccountWrap">
+              <label for="entrySyncAccount">계좌 잔액 자동 반영 (선택)</label>
+              <select id="entrySyncAccount">
+                <option value="">반영 안 함 (기록만 저장)</option>
+              </select>
+            </div>
+            <div class="field full" id="entryExcludeCardPerfWrap">
+              <label class="entry-switch-card" for="entryExcludeCardPerf">
+                <div class="entry-switch-text">
+                  <span class="entry-switch-title">카드 실적 제외</span>
+                  <span class="entry-switch-sub" id="entryExcludeCardPerfHint">택시·상품권·관리비 등 전월실적 제외 결제</span>
+                </div>
+                <span class="s-switch">
+                  <input type="checkbox" id="entryExcludeCardPerf">
+                  <span class="s-switch-slider"></span>
+                </span>
+              </label>
+            </div>
+          </div>
         </div>
-        <div class="nl-preview" id="nlPreview" style="display:none;"></div>
-      </div>
 
-      <div class="seg-control" id="entryTypeSeg">
-        <button type="button" class="seg-btn active" data-type="expense">지출</button>
-        <button type="button" class="seg-btn" data-type="saving">저축 · 상환</button>
-        <button type="button" class="seg-btn" data-type="income">소득</button>
-      </div>
-
-      <div class="preset-row" id="quickPresetRow"></div>
-
-      <form id="entryForm">
-        <input type="hidden" id="entryRowIndex" value="">
-        <div class="amount-box">
-          <label for="entryAmount" style="display:block;font-size:11px;font-weight:700;color:var(--ink-muted);margin-bottom:4px;">금액</label>
-          <div class="amount-input-row">
-            <input type="text" inputmode="numeric" id="entryAmount" class="num" placeholder="0" autocomplete="off" required>
-            <span class="amount-unit">원</span>
-          </div>
+        <div class="sheet-footer">
+          <button type="submit" class="btn-primary" id="entrySubmitBtn">기록 저장</button>
+          <button type="button" class="btn-danger-ghost" id="entryDeleteBtn" style="display:none;">이 기록 삭제</button>
         </div>
-
-        <div class="quick-amt-row" id="quickAmtRow">
-          <button type="button" class="quick-amt-btn num" data-add="1000">+1천</button>
-          <button type="button" class="quick-amt-btn num" data-add="5000">+5천</button>
-          <button type="button" class="quick-amt-btn num" data-add="10000">+1만</button>
-          <button type="button" class="quick-amt-btn num" data-add="50000">+5만</button>
-          <button type="button" class="quick-amt-btn" data-add="CLEAR">초기화</button>
-        </div>
-
-        <div class="form-grid">
-          <div class="field full">
-            <label for="entryItem">항목</label>
-            <input type="text" id="entryItem" list="recentItemsDatalist" placeholder="예: 점심 식사, 스타벅스, 월급" required>
-            <datalist id="recentItemsDatalist"></datalist>
-          </div>
-          <div class="field">
-            <label for="entryCategory">구분</label>
-            <select id="entryCategory" required>
-              <option value="변동 생활비">변동 생활비</option>
-              <option value="고정비(신용카드)">고정비(신용카드)</option>
-              <option value="고정비(자동이체)">고정비(자동이체)</option>
-              <option value="기부">기부</option>
-              <option value="비상금/저축">비상금/저축</option>
-              <option value="부채 상환">부채 상환</option>
-              <option value="소득">소득</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="entryPayment">결제수단</label>
-            <select id="entryPayment" required>
-              <option value="체크/생활비">체크/생활비</option>
-              <option value="신용카드 A">신용카드 A</option>
-              <option value="신용카드 B">신용카드 B</option>
-              <option value="계좌이체">계좌이체</option>
-              <option value="현금">현금</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="entryDate">날짜</label>
-            <input type="date" id="entryDate" required>
-          </div>
-          <div class="field">
-            <label for="entryMemo">메모</label>
-            <input type="text" id="entryMemo" placeholder="선택 입력">
-          </div>
-          <div class="field full" id="syncAccountWrap">
-            <label for="entrySyncAccount">계좌 잔액 자동 반영 (선택)</label>
-            <select id="entrySyncAccount">
-              <option value="">반영 안 함 (기록만 저장)</option>
-            </select>
-          </div>
-          <div class="field full" id="entryExcludeCardPerfWrap">
-            <label class="entry-switch-card" for="entryExcludeCardPerf">
-              <div class="entry-switch-text">
-                <span class="entry-switch-title">카드 실적 제외</span>
-                <span class="entry-switch-sub" id="entryExcludeCardPerfHint">택시·상품권·관리비 등 전월실적 제외 결제</span>
-              </div>
-              <span class="s-switch">
-                <input type="checkbox" id="entryExcludeCardPerf">
-                <span class="s-switch-slider"></span>
-              </span>
-            </label>
-          </div>
-        </div>
-
-        <button type="submit" class="btn-primary" id="entrySubmitBtn">기록 저장</button>
-        <button type="button" class="btn-danger-ghost" id="entryDeleteBtn" style="display:none;">이 기록 삭제</button>
       </form>
     </div>
   </div>
@@ -965,8 +986,8 @@
         <div class="s-group">
           <button type="button" class="s-menu-row" data-settings-nav="cards">
             <div class="s-menu-main">
-              <span class="s-menu-title">카드 실적 · 자동납부</span>
-              <span class="s-menu-desc">실적 목표, 카드 메모, 고정 자동납부</span>
+              <span class="s-menu-title">카드 실적 · 제외 규칙</span>
+              <span class="s-menu-desc">카드별 실적 목표, 제외 키워드, 메모</span>
             </div>
             <div class="s-menu-right">
               <span class="s-menu-val num" id="sMenuValCards">-</span>
@@ -985,12 +1006,23 @@
           </button>
         </div>
 
-        <div class="s-group-label">화면 · 동기화</div>
+        <div class="s-group-label">화면 · 동기화 · 도움말</div>
         <div class="s-group">
+          <div class="s-row s-row-stack s-theme-row">
+            <div class="s-row-label">
+              <span class="s-row-title">화면 테마</span>
+              <span class="s-row-sub" id="themeCurrentSub">기기 설정에 맞춰 자동 전환</span>
+            </div>
+            <div class="seg-control theme-seg" id="themeSegControl" role="group" aria-label="화면 테마 선택">
+              <button type="button" class="seg-btn" data-theme-pref="system" aria-pressed="true">시스템</button>
+              <button type="button" class="seg-btn" data-theme-pref="light" aria-pressed="false">라이트</button>
+              <button type="button" class="seg-btn" data-theme-pref="dark" aria-pressed="false">다크</button>
+            </div>
+          </div>
           <button type="button" class="s-menu-row" id="settingsOpenCharBtn">
             <div class="s-menu-main">
               <span class="s-menu-title">캐릭터</span>
-              <span class="s-menu-desc">홈 상단 3D 캐릭터 및 커스텀 모델</span>
+              <span class="s-menu-desc">홈 상단 캐릭터 꾸미기 및 방 테마</span>
             </div>
             <div class="s-menu-right">
               <span class="s-menu-val" id="sMenuValChar">-</span>
@@ -1004,6 +1036,15 @@
             </div>
             <div class="s-menu-right">
               <span class="s-menu-val" id="sMenuValSync">-</span>
+              <span class="acc-chevron" aria-hidden="true">›</span>
+            </div>
+          </button>
+          <button type="button" class="s-menu-row" data-settings-nav="guide">
+            <div class="s-menu-main">
+              <span class="s-menu-title">피블 사용 가이드</span>
+              <span class="s-menu-desc">한 줄 입력, 문자 복붙, 카드 실적 팁</span>
+            </div>
+            <div class="s-menu-right">
               <span class="acc-chevron" aria-hidden="true">›</span>
             </div>
           </button>
@@ -1203,6 +1244,19 @@
             </div>
           </div>
 
+          <div class="s-group" style="margin-top:12px;">
+            <button type="button" class="s-menu-row" id="settingsGoFixedBtn">
+              <div class="s-menu-main">
+                <span class="s-menu-title">고정지출 · 자동이체 관리</span>
+                <span class="s-menu-desc">매월 반복되는 월세·통신비·구독을 내역 탭에서 관리</span>
+              </div>
+              <div class="s-menu-right">
+                <span class="s-menu-val">이동</span>
+                <span class="acc-chevron" aria-hidden="true">›</span>
+              </div>
+            </button>
+          </div>
+
           <button type="submit" class="btn-primary">변경 내용 저장</button>
         </div>
 
@@ -1216,6 +1270,45 @@
           <button type="submit" class="btn-primary">변경 내용 저장</button>
         </div>
       </form>
+
+      <!-- SUB-PAGE 5: 피블 사용 가이드 -->
+      <div class="settings-page" id="settingsPage-guide">
+        <div class="s-group-label">1. 3초 만에 기록하기</div>
+        <div class="s-group">
+          <div class="s-guide-item">
+            <strong>한 줄 자연어 입력</strong>
+            <p>하단 <code>+</code> 버튼에서 <code>어제 커피 4.5천 카드</code>, <code>점심 1만 체크</code>, <code>월급 300만</code>처럼 편하게 입력하면 날짜·금액·결제수단이 자동으로 채워져요.</p>
+          </div>
+          <div class="s-guide-item">
+            <strong>카드 문자 · 영수증 캡처 스캔</strong>
+            <p>카드 승인 문자를 여러 줄 한꺼번에 붙여넣거나 영수증·결제 캡처를 올리면 중복·취소 내역까지 걸러 한 번에 저장할 수 있어요.</p>
+          </div>
+        </div>
+
+        <div class="s-group-label">2. 생활비 예산 vs 카드 실적</div>
+        <div class="s-group">
+          <div class="s-guide-item">
+            <strong>주간 생활비 (체크 · 현금)</strong>
+            <p><code>체크/생활비</code>나 <code>현금</code> 지출만 이번 주 생활비에서 차감되어 하루 권장 사용액을 계산해 드려요.</p>
+          </div>
+          <div class="s-guide-item">
+            <strong>카드 실적 &amp; 제외 키워드</strong>
+            <p>내 카드 목록에 등록한 이름(예: 삼성카드, 현대카드)으로 기록하면 해당 카드의 월 실적에 자동 합산돼요. 택시·관리비 같은 실적 제외 항목은 키워드로 자동 제외할 수 있어요.</p>
+          </div>
+        </div>
+
+        <div class="s-group-label">3. 매월 고정지출 &amp; 동기화</div>
+        <div class="s-group">
+          <div class="s-guide-item">
+            <strong>고정지출 원탭 반영</strong>
+            <p><code>내역 → 고정지출</code>에 월세·구독·통신비를 등록해 두면, 매달 버튼 한 번으로 미반영 내역을 일괄 기록할 수 있어요.</p>
+          </div>
+          <div class="s-guide-item">
+            <strong>다중 기기 동기화 &amp; 내보내기</strong>
+            <p>Google 계정으로 로그인하면 폰과 PC가 실시간 동기화되며, 언제든 <code>내역 → CSV</code>로 내 기록을 백업할 수 있어요.</p>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1266,11 +1359,11 @@
       <!-- Optional Existing Google Sheets Direct Mode -->
       <details class="sheet-collapse" id="sheetConnectDetails">
         <summary>
-          <span>구글 시트 직접 연동 (기존 사용자 · 선택)</span>
+          <span>구글 시트 직접 연동 (고급 · 선택)</span>
           <span class="acc-chevron" aria-hidden="true">›</span>
         </summary>
         <p class="tile-meta" style="margin:0 0 12px;">
-          Apps Script에 <code>gas/Code.gs</code>를 웹 앱(액세스: 모든 사용자)으로 배포하고 생성된 <code>/exec</code> 주소를 붙여넣으세요.
+          개인 구글 스프레드시트를 직접 연결해 쓰고 싶은 분을 위한 옵션입니다. 시트에 연결해 둔 웹 앱 주소(<code>/exec</code>로 끝나는 링크)를 붙여넣어 주세요.
         </p>
 
         <form id="connectForm">
@@ -1539,14 +1632,66 @@
               </div>
             </div>
 
-            <!-- Custom Image / Evolution Slots / 3D Model Studio (shown when 'custom' preset is chosen) -->
+            <!-- Custom AI Character Creator & Image Slots (shown right below selector when 'custom' is chosen) -->
             <div id="charCustomPanel" style="display:none;">
+              <div class="room-card ai-char-card">
+                <div class="room-card-head">
+                  <div>
+                    <h2 class="room-card-title">사진으로 내 캐릭터 만들기</h2>
+                    <span class="room-card-sub">반려견·고양이·내 사진 1장으로 AI 피규어 생성</span>
+                  </div>
+                  <span class="ai-char-badge">AI</span>
+                </div>
+
+                <div class="ai-char-opt-row">
+                  <span class="ai-char-opt-label">스타일</span>
+                  <div class="ai-char-chips" id="aiCharStyleChips" role="group" aria-label="캐릭터 스타일 선택">
+                    <button type="button" class="chip-btn active" data-ai-style="ceramic" aria-pressed="true">세라믹 3D</button>
+                    <button type="button" class="chip-btn" data-ai-style="clay" aria-pressed="false">말랑 클레이</button>
+                    <button type="button" class="chip-btn" data-ai-style="voxel" aria-pressed="false">복셀 픽셀</button>
+                  </div>
+                </div>
+
+                <div class="ai-char-opt-row">
+                  <span class="ai-char-opt-label">구성</span>
+                  <div class="ai-char-chips" id="aiCharModeChips" role="group" aria-label="생성 구성 선택">
+                    <button type="button" class="chip-btn active" data-ai-mode="quad" aria-pressed="true">4가지 표정 세트</button>
+                    <button type="button" class="chip-btn" data-ai-mode="single" aria-pressed="false">기본 1장</button>
+                  </div>
+                </div>
+
+                <label class="scan-drop-btn ai-char-upload-btn" for="aiCharPhotoInput">
+                  <div class="scan-drop-main">
+                    <span class="scan-drop-title">사진 선택해서 캐릭터 만들기</span>
+                    <span class="scan-drop-sub">배경은 자동 투명화되어 홈과 룸에 바로 올라가요</span>
+                  </div>
+                  <span class="scan-drop-pill">사진 선택</span>
+                  <input type="file" id="aiCharPhotoInput" accept="image/*" hidden>
+                </label>
+
+                <div class="scan-loading-box" id="aiCharLoading">
+                  <span class="scan-spinner" aria-hidden="true"></span>
+                  <span id="aiCharLoadingText">AI가 사진 속 특징을 살려 3D 피규어를 빚고 있어요... (약 10~20초)</span>
+                </div>
+
+                <!-- Interactive 4-Mood Preview Strip (shown once custom mood images exist) -->
+                <div class="ai-mood-preview-wrap" id="aiCharMoodPreviewWrap" style="display:none;">
+                  <div class="ai-mood-preview-head">
+                    <span>재정 상태별 표정 미리보기</span>
+                    <span class="room-card-sub">탭하면 위 스테이지에 표시</span>
+                  </div>
+                  <div class="ai-mood-grid" id="aiCharMoodGrid"></div>
+                </div>
+
+                <p class="ai-char-privacy">올린 사진은 캐릭터 생성에만 사용되며 서버에 보관되지 않아요.</p>
+              </div>
+
               <div class="room-card">
                 <div class="room-card-head">
-                  <h2 class="room-card-title">커스텀 이미지 · 진화 슬롯</h2>
+                  <h2 class="room-card-title">직접 이미지 올리기 · 진화 슬롯</h2>
                   <button type="button" class="mini-add-btn" id="clearCustomImagesBtn">초기화</button>
                 </div>
-                <p class="tile-meta" style="margin:0 0 10px;">배경이 투명한 PNG 이미지를 올리면 바닥 그림자와 함께 룸과 홈에 자연스럽게 올라갑니다.</p>
+                <p class="tile-meta" style="margin:0 0 10px;">배경이 투명한 PNG 이미지를 직접 올리거나 AI로 만든 표정 일부만 바꿀 수 있어요.</p>
                 <div class="char-upload-grid">
                   <label class="char-upload-btn" style="grid-column:1 / -1;">
                     <span class="char-upload-label">기본 이미지</span>
@@ -1608,35 +1753,40 @@
                 </details>
               </div>
 
-              <div class="room-card">
-                <div class="room-card-head">
-                  <h2 class="room-card-title">3D 모델링 작업대 (GLB)</h2>
-                  <span class="room-card-sub">360° 회전 미리보기</span>
-                </div>
-                <label class="scan-drop-btn" for="studioGlbFileInput" style="margin-bottom:10px;">
+              <details class="room-card room-advanced-card">
+                <summary class="room-advanced-summary">
                   <div>
-                    <strong>로컬 .glb 모델 바로 테스트</strong>
-                    <span id="studioGlbFileName">Blender·Spline에서 뽑은 .glb를 즉시 올려 확인</span>
+                    <span class="room-card-title">고급 · 3D 모델 직접 올리기 (.glb)</span>
+                    <span class="room-card-sub" style="display:block;margin-top:2px;">직접 만든 3D 캐릭터 파일이 있을 때만 사용하세요</span>
                   </div>
-                  <span class="scan-drop-pill">파일 열기</span>
-                  <input type="file" id="studioGlbFileInput" accept=".glb,.gltf" hidden>
-                </label>
-                <div class="form-grid">
-                  <div class="field full">
-                    <label for="charModel3dUrl">영구 3D 모델 URL (선택)</label>
-                    <input type="url" id="charModel3dUrl" placeholder="https://.../my-character.glb">
+                  <span class="acc-chevron" aria-hidden="true">›</span>
+                </summary>
+                <div class="room-advanced-body">
+                  <label class="scan-drop-btn" for="studioGlbFileInput" style="margin-bottom:10px;">
+                    <div>
+                      <strong>로컬 .glb 모델 바로 테스트</strong>
+                      <span id="studioGlbFileName">3D 모델 파일(.glb)을 올려 360° 미리보기</span>
+                    </div>
+                    <span class="scan-drop-pill">파일 열기</span>
+                    <input type="file" id="studioGlbFileInput" accept=".glb,.gltf" hidden>
+                  </label>
+                  <div class="form-grid">
+                    <div class="field full">
+                      <label for="charModel3dUrl">영구 3D 모델 URL (선택)</label>
+                      <input type="url" id="charModel3dUrl" placeholder="https://.../my-character.glb">
+                    </div>
                   </div>
+                  <details class="char-advanced-details">
+                    <summary>애니메이션 클립 이름 매핑 (선택)</summary>
+                    <div class="form-grid" style="margin-top:8px;">
+                      <div class="field"><label for="clipHappy">예산 여유</label><input type="text" id="clipHappy" placeholder="cheer"></div>
+                      <div class="field"><label for="clipSteady">예산 보통</label><input type="text" id="clipSteady" placeholder="idle"></div>
+                      <div class="field"><label for="clipWarn">예산 초과</label><input type="text" id="clipWarn" placeholder="alert"></div>
+                      <div class="field"><label for="clipDanger">상환 필요</label><input type="text" id="clipDanger" placeholder="focus"></div>
+                    </div>
+                  </details>
                 </div>
-                <details class="char-advanced-details">
-                  <summary>애니메이션 클립 이름 매핑 (선택)</summary>
-                  <div class="form-grid" style="margin-top:8px;">
-                    <div class="field"><label for="clipHappy">예산 여유</label><input type="text" id="clipHappy" placeholder="cheer"></div>
-                    <div class="field"><label for="clipSteady">예산 보통</label><input type="text" id="clipSteady" placeholder="idle"></div>
-                    <div class="field"><label for="clipWarn">예산 초과</label><input type="text" id="clipWarn" placeholder="alert"></div>
-                    <div class="field"><label for="clipDanger">상환 필요</label><input type="text" id="clipDanger" placeholder="focus"></div>
-                  </div>
-                </details>
-              </div>
+              </details>
             </div>
 
             <div class="studio-actions-row">

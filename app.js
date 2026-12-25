@@ -91,10 +91,49 @@
     return Number(p[1]) + '월 ' + Number(p[2]) + '일 (' + days[d.getDay()] + ')';
   }
 
-  /* ---------------- Theme (Fixed Warm Light) ---------------- */
+  /* ---------------- Theme (System / Light / Dark) ---------------- */
 
-  function applyTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme || 'light');
+  const THEME_PREF_KEY = 'pebbl_theme';
+  const themeMediaQuery = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)')) || null;
+
+  function getStoredThemePref() {
+    try {
+      const v = localStorage.getItem(THEME_PREF_KEY);
+      if (v === 'light' || v === 'dark') return v;
+    } catch (e) {}
+    return 'system';
+  }
+
+  function resolveEffectiveTheme(pref) {
+    if (pref === 'dark' || pref === 'light') return pref;
+    return (themeMediaQuery && themeMediaQuery.matches) ? 'dark' : 'light';
+  }
+
+  function syncThemeControlUI() {
+    const pref = getStoredThemePref();
+    const sysDark = !!(themeMediaQuery && themeMediaQuery.matches);
+    const subEl = document.getElementById('themeCurrentSub');
+    if (subEl) {
+      if (pref === 'system') subEl.textContent = '기기 설정 따름 (현재 ' + (sysDark ? '다크' : '라이트') + ')';
+      else if (pref === 'dark') subEl.textContent = '항상 다크 모드로 표시';
+      else subEl.textContent = '항상 라이트 모드로 표시';
+    }
+    document.querySelectorAll('#themeSegControl [data-theme-pref]').forEach(function (btn) {
+      const isAct = btn.getAttribute('data-theme-pref') === pref;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+    });
+  }
+
+  function applyTheme(pref) {
+    const normalized = (pref === 'light' || pref === 'dark') ? pref : 'system';
+    const effective = resolveEffectiveTheme(normalized);
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) meta.content = normalized === 'system' ? 'light dark' : normalized;
+    document.documentElement.setAttribute('data-theme', effective);
+    const tc = document.querySelector('meta[name="theme-color"]');
+    if (tc) tc.content = effective === 'dark' ? '#111315' : '#F5F4F0';
+    syncThemeControlUI();
     if (window.PebblCharacter && appData) {
       const growth = PebblCharacter.computeGrowth(appData);
       const vp = document.getElementById('characterViewport');
@@ -102,6 +141,15 @@
       const roomDlg = document.getElementById('characterRoomDialog');
       if (roomDlg && roomDlg.open && charModalDraft) refreshCharacterRoomUi();
     }
+  }
+
+  function setThemePreference(pref) {
+    const normalized = (pref === 'light' || pref === 'dark') ? pref : 'system';
+    try {
+      if (normalized === 'system') localStorage.removeItem(THEME_PREF_KEY);
+      else localStorage.setItem(THEME_PREF_KEY, normalized);
+    } catch (e) {}
+    applyTheme(normalized);
   }
 
   function dismissBootLoader() {
@@ -112,7 +160,18 @@
   }
 
   function initTheme() {
-    applyTheme('light');
+    applyTheme(getStoredThemePref());
+    if (themeMediaQuery) {
+      const onMediaChange = function () {
+        if (getStoredThemePref() === 'system') applyTheme('system');
+        else syncThemeControlUI();
+      };
+      if (typeof themeMediaQuery.addEventListener === 'function') themeMediaQuery.addEventListener('change', onMediaChange);
+      else if (typeof themeMediaQuery.addListener === 'function') themeMediaQuery.addListener(onMediaChange);
+    }
+    window.addEventListener('storage', function (e) {
+      if (e.key === THEME_PREF_KEY) applyTheme(getStoredThemePref());
+    });
   }
 
   /* ---------------- UI Chrome Helpers ---------------- */
@@ -136,12 +195,12 @@
     el.classList.toggle('error', !!isError);
     el.classList.add('show');
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, isError ? 3400 : 2600);
   }
 
   function syncBodyScrollLock() {
-    const hasOpen = document.querySelector('.modal-backdrop.open, .dialog-backdrop.open');
-    document.body.style.overflow = hasOpen ? 'hidden' : '';
+    // Scroll containment is handled via CSS overscroll-behavior on backdrops/sheets
+    // without toggling overflow on html/body (prevents double scrollbars and layout shifts).
   }
 
   function openModal(id) {
@@ -185,6 +244,11 @@
     }
   }
 
+  function syncLedgerSearchVisibility() {
+    const box = document.querySelector('#tab-ledger .search-box');
+    if (box) box.style.display = activeSubView === 'list' ? '' : 'none';
+  }
+
   function switchSubView(subName) {
     activeSubView = subName;
     document.querySelectorAll('#ledgerSubTabs .sub-tab-btn').forEach(function (b) {
@@ -193,6 +257,7 @@
     document.querySelectorAll('.sub-view').forEach(function (v) {
       v.classList.toggle('active', v.id === 'sub-' + subName);
     });
+    syncLedgerSearchVisibility();
     if (appData) renderLedgerTab(appData);
   }
 
@@ -241,21 +306,72 @@
     return (data && data.fromCache ? '캐시 ' : '시트 ') + hhmm;
   }
 
-  function getDynamicPaymentMethods(data) {
-    const methods = ['체크/생활비'];
+  function getConfiguredCardNames(data) {
     const s = data && data.settings ? data.settings : null;
     if (s && Array.isArray(s.cards)) {
-      s.cards.forEach(function (c) {
-        const nm = String(c && c.name ? c.name : '').trim();
-        if (nm && methods.indexOf(nm) === -1) methods.push(nm);
-      });
-    } else {
-      ['신용카드 A', '신용카드 B'].forEach(function (m) {
-        if (methods.indexOf(m) === -1) methods.push(m);
-      });
+      return s.cards.map(function (c) { return String(c && c.name ? c.name : '').trim(); }).filter(Boolean);
     }
+    return ['신용카드 A', '신용카드 B'];
+  }
+
+  function resolveConfiguredPaymentMethod(parsedPm, data) {
+    const raw = String(parsedPm || '').trim();
+    if (!raw) return '체크/생활비';
+    const cardNames = getConfiguredCardNames(data || appData);
+    if (!cardNames.length) return raw;
+
+    const rawLow = raw.toLowerCase();
+    // Exact match with a configured card
+    for (let i = 0; i < cardNames.length; i++) {
+      if (cardNames[i].toLowerCase() === rawLow) return cardNames[i];
+    }
+    // Generic "신용카드 A" returned by parser when user only wrote "카드" / "신용카드"
+    if (raw === '신용카드 A' && cardNames.indexOf('신용카드 A') === -1) {
+      return cardNames[0];
+    }
+    // Partial / brand prefix match (e.g., "삼성카드" <-> "삼성 iD 카드" or "현대카드" <-> "현대 M")
+    const brandToken = rawLow.replace(/카드$/g, '').trim();
+    if (brandToken.length >= 2 && brandToken !== '신용' && brandToken !== '체크') {
+      const matched = cardNames.filter(function (nm) {
+        const nl = nm.toLowerCase();
+        return nl.indexOf(brandToken) !== -1 || rawLow.indexOf(nl.replace(/카드$/g, '').trim()) !== -1;
+      });
+      if (matched.length === 1) return matched[0];
+    }
+    return raw;
+  }
+
+  function isPaymentMatchedToConfiguredCard(pm, data) {
+    const raw = String(pm || '').trim().toLowerCase();
+    if (!raw) return false;
+    const cardNames = getConfiguredCardNames(data || appData);
+    const shortCounts = {};
+    cardNames.forEach(function (nm) {
+      const sk = nm.toLowerCase().split(/\s+/)[0];
+      if (sk) shortCounts[sk] = (shortCounts[sk] || 0) + 1;
+    });
+    return cardNames.some(function (nm) {
+      const nl = nm.toLowerCase();
+      const sk = nl.split(/\s+/)[0];
+      const useShort = sk.length >= 2 && shortCounts[sk] === 1 && sk !== '신용카드' && sk !== '카드';
+      return raw.indexOf(nl) !== -1 || (useShort && raw.indexOf(sk) !== -1);
+    });
+  }
+
+  function getDynamicPaymentMethods(data) {
+    const methods = ['체크/생활비'];
+    const cardNames = getConfiguredCardNames(data);
+    cardNames.forEach(function (nm) {
+      if (nm && methods.indexOf(nm) === -1) methods.push(nm);
+    });
     ['계좌이체', '현금'].forEach(function (m) {
       if (methods.indexOf(m) === -1) methods.push(m);
+    });
+    // Include any payment methods actually recorded in loaded transactions (e.g., NL/SMS detected cards)
+    const txItems = (data && data.expenses && Array.isArray(data.expenses.items) ? data.expenses.items : []).concat(extraExpenses || []);
+    txItems.forEach(function (it) {
+      const pm = String(it && it.paymentMethod ? it.paymentMethod : '').trim();
+      if (pm && methods.indexOf(pm) === -1) methods.push(pm);
     });
     return methods;
   }
@@ -458,6 +574,7 @@
 
   function shouldAutoPollQuotes() {
     if (document.visibilityState !== 'visible') return false;
+    if (JoonAPI.getTransportMode() === 'demo') return false;
     if (!appData || !appData.isa || !Array.isArray(appData.isa.etfs) || !appData.isa.etfs.length) return false;
     if (document.querySelector('.modal-backdrop.open')) return false;
     if (activeTab !== 'home' && activeTab !== 'isa' && activeTab !== 'assets') return false;
@@ -471,6 +588,13 @@
     const forcePersist = !!o.forcePersist || manual;
     if (liveQuoteInFlight) return Promise.resolve(null);
     if (!appData || !appData.isa || !Array.isArray(appData.isa.etfs) || !appData.isa.etfs.length) return Promise.resolve(null);
+    if (JoonAPI.getTransportMode() === 'demo') {
+      if (manual) {
+        setLiveQuoteUI('idle', '시세 갱신');
+        showToast('체험 모드에서는 예시 시세가 표시됩니다. Google 로그인 후 실시간 시세를 갱신할 수 있어요.');
+      }
+      return Promise.resolve(null);
+    }
     if (!isEditableCustomMode()) return Promise.resolve(null);
     if (!manual && !shouldAutoPollQuotes()) return Promise.resolve(null);
 
@@ -516,7 +640,11 @@
     }).catch(function () {
       if (manual) {
         setLiveQuoteUI('idle', '시세 갱신');
-        showToast('실시간 시세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', true);
+        if (JoonAPI.getTransportMode() === 'demo') {
+          showToast('체험 모드에서는 예시 시세가 표시됩니다. Google 로그인 후 실시간 시세를 갱신할 수 있어요.');
+        } else {
+          showToast('실시간 시세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', true);
+        }
       }
       return null;
     }).finally(function () {
@@ -983,6 +1111,7 @@
     document.getElementById('ledgerSumSave').textContent = fmtWon(sumSave);
     document.getElementById('ledgerSumInc').textContent = fmtWon(sumInc);
 
+    syncLedgerSearchVisibility();
     renderMonthlyTrendChart(data.expenses.monthlyTrend || []);
     renderFilteredLedger(monthItems);
     if (activeSubView === 'calendar') renderCalendarView(monthItems, data.today);
@@ -1205,7 +1334,7 @@
     const total = list.reduce(function (s, f) { return s + Number(f.amount || 0); }, 0);
     const pending = list.filter(function (f) { return !isFixedAppliedInMonth(f, monthItems); });
 
-    document.getElementById('fixedTotalMeta').textContent = '월 합계 ' + fmtWon(total) + ' · 미반영 ' + pending.length + '건 · 탭하여 수정';
+    document.getElementById('fixedTotalMeta').textContent = '월 합계 ' + fmtWon(total) + ' · 미반영 ' + pending.length + '건';
     const bulkBtn = document.getElementById('bulkApplyFixedBtn');
     bulkBtn.style.display = pending.length ? 'inline-block' : 'none';
     bulkBtn.textContent = '미반영 ' + pending.length + '건 한 번에 반영';
@@ -1246,7 +1375,7 @@
       appData = data;
       saveLocalCache(data);
       renderAll(data);
-      setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', '반영 완료');
+      setSyncState(JoonAPI.getTransportMode() === 'demo' ? 'demo' : 'idle', syncLabelFromData(data));
       showToast('고정지출 ' + entries.length + '건이 ' + selectedMonth + '에 반영되었습니다.');
     }).catch(function (err) {
       setSyncState('error', '반영 실패');
@@ -1448,16 +1577,70 @@
     }).join('');
   }
 
-  function renderPresetChips() {
+  function renderPresetChips(entryType) {
     const row = document.getElementById('quickPresetRow');
+    const wrap = document.getElementById('quickPresetWrap');
+    if (!row) return;
+    const isEdit = !!(document.getElementById('entryRowIndex') && document.getElementById('entryRowIndex').value);
+    if (isEdit) {
+      row.innerHTML = '';
+      row._presets = [];
+      if (wrap) wrap.style.display = 'none';
+      return;
+    }
+    const activeSeg = document.querySelector('#entryTypeSeg .seg-btn.active');
+    const targetType = entryType || (activeSeg && activeSeg.getAttribute('data-type')) || 'expense';
+
+    function inferType(cat, pm) {
+      if (window.JoonParser && typeof JoonParser.detectCategoryAndType === 'function') {
+        return JoonParser.detectCategoryAndType(cat || '', pm || '').recordType;
+      }
+      if (cat === '소득') return 'income';
+      if (cat === '비상금/저축' || cat === '부채 상환') return 'saving';
+      return 'expense';
+    }
+
     const presets = (appData && appData.settings && appData.settings.quickPresets) ? appData.settings.quickPresets : [];
     const freq = (appData && appData.expenses && appData.expenses.frequentItems) ? appData.expenses.frequentItems : [];
-    const combined = presets.slice();
-    freq.forEach(function (f) {
-      if (!combined.some(function (p) { return p.item === f.item; }) && combined.length < 8) {
-        combined.push({ label: f.item.slice(0, 8), item: f.item, amount: f.lastAmount, category: f.category, paymentMethod: f.paymentMethod });
+    const combined = [];
+
+    presets.forEach(function (p) {
+      if (inferType(p.category, p.paymentMethod) === targetType) {
+        combined.push(p);
       }
     });
+    freq.forEach(function (f) {
+      const lbl = String(f.item || '').trim().slice(0, 8);
+      const isDup = combined.some(function (p) {
+        return p.item === f.item || p.label === lbl || p.label === f.item;
+      });
+      if (inferType(f.category, f.paymentMethod) === targetType && !isDup && combined.length < 8) {
+        combined.push({ label: lbl, item: f.item, amount: f.lastAmount, category: f.category, paymentMethod: f.paymentMethod });
+      }
+    });
+
+    if (targetType === 'saving' && combined.length < 3) {
+      const defaults = [
+        { label: '비상금 적립', item: 'CMA 비상금 적립', amount: 100000, category: '비상금/저축', paymentMethod: '계좌이체' },
+        { label: '적금 이체', item: '정기 적금', amount: 200000, category: '비상금/저축', paymentMethod: '계좌이체' }
+      ];
+      if (appData && isDebtTrackingActive(appData)) {
+        defaults.push({ label: '부채 상환', item: '부채 상환', amount: 100000, category: '부채 상환', paymentMethod: '계좌이체' });
+      }
+      defaults.forEach(function (d) {
+        if (!combined.some(function (p) { return p.item === d.item || p.label === d.label; })) combined.push(d);
+      });
+    } else if (targetType === 'income' && combined.length < 3) {
+      [
+        { label: '월급', item: '월급', amount: 0, category: '소득', paymentMethod: '계좌이체' },
+        { label: '부수입', item: '부수입', amount: 0, category: '소득', paymentMethod: '계좌이체' },
+        { label: '환급·캐시백', item: '환급/캐시백', amount: 0, category: '소득', paymentMethod: '계좌이체' }
+      ].forEach(function (d) {
+        if (!combined.some(function (p) { return p.item === d.item || p.label === d.label; })) combined.push(d);
+      });
+    }
+
+    if (wrap) wrap.style.display = combined.length ? 'block' : 'none';
     row.innerHTML = combined.map(function (p, i) {
       return '<button type="button" class="preset-chip" data-preset-idx="' + i + '">' + esc(p.label) + (p.amount > 0 ? ' <span class="num">' + fmtCompactWon(p.amount) + '</span>' : '') + '</button>';
     }).join('');
@@ -1491,6 +1674,35 @@
     return '';
   }
 
+  function syncEntryCardMatchHint() {
+    const box = document.getElementById('entryCardMatchHint');
+    if (!box) return;
+    const cat = (document.getElementById('entryCategory') || {}).value || '';
+    const pay = (document.getElementById('entryPayment') || {}).value || '';
+    const rt = window.JoonParser ? JoonParser.detectCategoryAndType(cat, pay).recordType : 'expense';
+    const payLow = pay.toLowerCase();
+    const looksLikeCreditCard = rt === 'expense' && payLow.indexOf('카드') !== -1 && payLow.indexOf('체크') === -1;
+
+    if (!looksLikeCreditCard || isPaymentMatchedToConfiguredCard(pay, appData)) {
+      box.style.display = 'none';
+      box.innerHTML = '';
+      return;
+    }
+
+    const configured = getConfiguredCardNames(appData);
+    const firstCard = configured[0] || '';
+    const switchBtnHtml = firstCard
+      ? '<button type="button" class="entry-hint-btn" data-switch-pay="' + esc(firstCard) + '">' + esc(firstCard) + '로 변경</button>'
+      : '';
+    box.style.display = 'flex';
+    box.innerHTML =
+      '<span class="entry-hint-text">내 카드 목록에 없는 <strong>' + esc(pay) + '</strong>라 카드 실적에 합산되지 않아요.</span>' +
+      '<div class="entry-hint-actions">' +
+        switchBtnHtml +
+        '<button type="button" class="entry-hint-link" data-open-card-settings="1">카드 설정 →</button>' +
+      '</div>';
+  }
+
   function syncEntryExcludePerfUI() {
     const wrap = document.getElementById('entryExcludeCardPerfWrap');
     const cb = document.getElementById('entryExcludeCardPerf');
@@ -1503,6 +1715,7 @@
     const rt = window.JoonParser ? JoonParser.detectCategoryAndType(cat, pay).recordType : 'expense';
     const isExpense = rt === 'expense';
     wrap.style.display = isExpense ? 'flex' : 'none';
+    syncEntryCardMatchHint();
     if (!isExpense) {
       cb.checked = false;
       return;
@@ -1526,6 +1739,7 @@
     if (type === 'income') { cat.value = '소득'; pay.value = '계좌이체'; }
     else if (type === 'saving') { if (cat.value !== '비상금/저축' && cat.value !== '부채 상환') cat.value = '비상금/저축'; pay.value = '계좌이체'; }
     else { if (cat.value === '소득' || cat.value === '비상금/저축' || cat.value === '부채 상환') { cat.value = '변동 생활비'; pay.value = '체크/생활비'; } }
+    renderPresetChips(type);
     syncEntryExcludePerfUI();
   }
 
@@ -1548,7 +1762,8 @@
     document.getElementById('entrySubmitBtn').textContent = '기록 저장';
     document.getElementById('entryDate').value = presetDate || (appData && appData.today) || new Date().toISOString().slice(0, 10);
     setEntryTypeUI('expense');
-    renderPresetChips();
+    const scroller = document.querySelector('#entryModal .sheet-scroll');
+    if (scroller) scroller.scrollTop = 0;
     openModal('entryModal');
   }
 
@@ -1574,20 +1789,24 @@
     document.getElementById('syncAccountWrap').style.display = 'none';
     document.getElementById('entryDeleteBtn').style.display = 'block';
     document.getElementById('entrySubmitBtn').textContent = '수정 내용 저장';
-    document.getElementById('quickPresetRow').innerHTML = '';
+    renderPresetChips(rt);
+    const scroller = document.querySelector('#entryModal .sheet-scroll');
+    if (scroller) scroller.scrollTop = 0;
     openModal('entryModal');
   }
 
   function applyNaturalParsed(parsed) {
     if (!parsed) return;
+    const resolvedPm = resolveConfiguredPaymentMethod(parsed.paymentMethod, appData);
     if (parsed.amount > 0) document.getElementById('entryAmount').value = parsed.amount.toLocaleString('ko-KR');
     if (parsed.item) document.getElementById('entryItem').value = parsed.item;
     if (parsed.date) document.getElementById('entryDate').value = parsed.date;
     ensureSelectOption(document.getElementById('entryCategory'), parsed.category);
     document.getElementById('entryCategory').value = parsed.category;
-    ensureSelectOption(document.getElementById('entryPayment'), parsed.paymentMethod);
-    document.getElementById('entryPayment').value = parsed.paymentMethod;
+    ensureSelectOption(document.getElementById('entryPayment'), resolvedPm);
+    document.getElementById('entryPayment').value = resolvedPm;
     document.querySelectorAll('#entryTypeSeg .seg-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-type') === parsed.recordType); });
+    renderPresetChips(parsed.recordType);
     syncEntryExcludePerfUI();
   }
 
@@ -1932,8 +2151,9 @@
     menu: '설정',
     budget: '예산 · 월급날',
     goals: '저축 · 부채 목표',
-    cards: '카드 실적 · 자동납부',
-    presets: '빠른 기록 프리셋'
+    cards: '카드 실적 · 제외 규칙',
+    presets: '빠른 기록 프리셋',
+    guide: '피블 사용 가이드'
   };
 
   function formatShortMan(n) {
@@ -2059,6 +2279,7 @@
       const preset = presetList.find(function (p) { return p.id === cfg.preset; });
       elChar.textContent = preset ? preset.name : '피블';
     }
+    syncThemeControlUI();
     refreshCloudAccountUI();
   }
 
@@ -2084,7 +2305,7 @@
     if (cb && wrap) wrap.style.display = cb.checked ? 'block' : 'none';
   }
 
-  function openSettingsModal() {
+  function openSettingsModal(initialPage) {
     if (!appData || !appData.settings) return;
     const s = appData.settings;
     document.getElementById('setWeeklyLimit').value = Math.round(Number(s.weeklyDebitLimit || 150000)).toLocaleString('ko-KR');
@@ -2128,7 +2349,7 @@
       }
     }
 
-    showSettingsPage('menu');
+    showSettingsPage(typeof initialPage === 'string' && SETTINGS_PAGE_TITLES[initialPage] ? initialPage : 'menu');
     openModal('settingsModal');
   }
 
@@ -2154,12 +2375,272 @@
   let activeRoomTab = 'room';
   let studioLocalGlbUrl = '';
   let previewEvolutionLevel = null;
+  let studioPreviewState = 'steady';
+  let aiCharStyle = 'ceramic';
+  let aiCharMode = 'quad';
+  let aiCharGenerating = false;
 
   function revokeStudioLocalGlb() {
     if (studioLocalGlbUrl) {
       try { URL.revokeObjectURL(studioLocalGlbUrl); } catch (e) {}
       studioLocalGlbUrl = '';
     }
+  }
+
+  async function callGenerateCharacterApi(file, style, mode) {
+    const hasFb = !!(window.PebblFirebase && window.PebblFirebase.getIdToken);
+    const token = hasFb ? await window.PebblFirebase.getIdToken() : null;
+    if (!token) {
+      const err = new Error('Google 로그인 후 사진으로 AI 캐릭터를 만들 수 있어요.');
+      err.code = 'AUTH_REQUIRED';
+      throw err;
+    }
+    const imgPayload = await prepareImageForScan(file, 1024);
+    const resp = await fetch('/api/generate-character', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + token
+      },
+      body: JSON.stringify({
+        imageBase64: imgPayload.imageBase64,
+        mimeType: imgPayload.mimeType,
+        style: style || 'ceramic',
+        mode: mode || 'quad'
+      })
+    });
+    const text = await resp.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch (e) {}
+    if (!resp.ok || !json || !json.ok || !json.imageBase64) {
+      const msg = (json && json.error) || ('AI 캐릭터 생성 실패 (HTTP ' + resp.status + ')');
+      const err = new Error(msg);
+      err.code = (json && json.code) || 'GEN_ERROR';
+      throw err;
+    }
+    return json;
+  }
+
+  function encodeTransparentCanvas(canvas) {
+    try {
+      const webp = canvas.toDataURL('image/webp', 0.88);
+      if (webp && webp.indexOf('data:image/webp') === 0) return webp;
+    } catch (e) {}
+    return canvas.toDataURL('image/png');
+  }
+
+  function cutoutAndNormalizeCell(img, sx, sy, sw, sh, outSize) {
+    const cw = Math.max(1, Math.round(sw));
+    const ch = Math.max(1, Math.round(sh));
+    const tmp = document.createElement('canvas');
+    tmp.width = cw;
+    tmp.height = ch;
+    const tctx = tmp.getContext('2d', { willReadFrequently: true });
+    tctx.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+
+    const imgData = tctx.getImageData(0, 0, cw, ch);
+    const d = imgData.data;
+
+    // Sample 4 corner patches (4x4 each) and compute median background RGB
+    const rs = [], gs = [], bs = [];
+    const patches = [
+      [0, 0],
+      [Math.max(0, cw - 4), 0],
+      [0, Math.max(0, ch - 4)],
+      [Math.max(0, cw - 4), Math.max(0, ch - 4)]
+    ];
+    patches.forEach(function (pt) {
+      for (let py = pt[1]; py < Math.min(ch, pt[1] + 4); py++) {
+        for (let px = pt[0]; px < Math.min(cw, pt[0] + 4); px++) {
+          const idx = (py * cw + px) * 4;
+          rs.push(d[idx]);
+          gs.push(d[idx + 1]);
+          bs.push(d[idx + 2]);
+        }
+      }
+    });
+    const med = function (arr) {
+      const s = arr.slice().sort(function (a, b) { return a - b; });
+      return s[Math.floor(s.length / 2)] || 235;
+    };
+    const bgR = med(rs), bgG = med(gs), bgB = med(bs);
+
+    const totalPx = cw * ch;
+    const visited = new Uint8Array(totalPx);
+    const isBg = new Uint8Array(totalPx);
+    const queue = new Int32Array(totalPx);
+    let qHead = 0, qTail = 0;
+
+    function bgDist(idx) {
+      const dr = d[idx] - bgR;
+      const dg = d[idx + 1] - bgG;
+      const db = d[idx + 2] - bgB;
+      return Math.sqrt(dr * dr + dg * dg + db * db);
+    }
+
+    function trySeed(x, y) {
+      const p = y * cw + x;
+      if (visited[p]) return;
+      if (bgDist(p * 4) <= 36) {
+        visited[p] = 1;
+        isBg[p] = 1;
+        queue[qTail++] = p;
+      }
+    }
+
+    for (let x = 0; x < cw; x++) { trySeed(x, 0); trySeed(x, ch - 1); }
+    for (let y = 1; y < ch - 1; y++) { trySeed(0, y); trySeed(cw - 1, y); }
+
+    const HARD_TOL = 32;
+    const STEP_TOL = 15;
+    while (qHead < qTail) {
+      const p = queue[qHead++];
+      const x = p % cw;
+      const y = (p - x) / cw;
+      const pIdx = p * 4;
+      const pr = d[pIdx], pg = d[pIdx + 1], pb = d[pIdx + 2];
+
+      const neighbors = [
+        x > 0 ? p - 1 : -1,
+        x + 1 < cw ? p + 1 : -1,
+        y > 0 ? p - cw : -1,
+        y + 1 < ch ? p + cw : -1
+      ];
+      for (let ni = 0; ni < 4; ni++) {
+        const np = neighbors[ni];
+        if (np < 0 || visited[np]) continue;
+        const nIdx = np * 4;
+        const distBg = bgDist(nIdx);
+        const dr = d[nIdx] - pr, dg = d[nIdx + 1] - pg, db = d[nIdx + 2] - pb;
+        const distStep = Math.sqrt(dr * dr + dg * dg + db * db);
+        if (distBg <= HARD_TOL || (distBg <= 46 && distStep <= STEP_TOL)) {
+          visited[np] = 1;
+          isBg[np] = 1;
+          queue[qTail++] = np;
+        }
+      }
+    }
+
+    // Apply transparency to background + soft 1px feathering on boundary pixels
+    let fgCount = 0;
+    let minX = cw, minY = ch, maxX = -1, maxY = -1;
+    for (let y = 0; y < ch; y++) {
+      for (let x = 0; x < cw; x++) {
+        const p = y * cw + x;
+        const idx = p * 4;
+        if (isBg[p]) {
+          d[idx + 3] = 0;
+          continue;
+        }
+        const adjBg =
+          (x > 0 && isBg[p - 1]) ||
+          (x + 1 < cw && isBg[p + 1]) ||
+          (y > 0 && isBg[p - cw]) ||
+          (y + 1 < ch && isBg[p + cw]);
+        if (adjBg) {
+          const dist = bgDist(idx);
+          if (dist < 58) {
+            const ratio = Math.max(0, Math.min(1, (dist - 22) / 36));
+            d[idx + 3] = Math.round(d[idx + 3] * ratio);
+          }
+        }
+        if (d[idx + 3] > 28) {
+          fgCount++;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+
+    const out = document.createElement('canvas');
+    out.width = outSize;
+    out.height = outSize;
+    const octx = out.getContext('2d');
+
+    // Fallback to raw crop if foreground area is unexpectedly tiny
+    if (fgCount < totalPx * 0.03 || maxX <= minX || maxY <= minY) {
+      octx.drawImage(img, sx, sy, sw, sh, 0, 0, outSize, outSize);
+      return encodeTransparentCanvas(out);
+    }
+
+    tctx.putImageData(imgData, 0, 0);
+    const bw = maxX - minX + 1;
+    const bh = maxY - minY + 1;
+    const pad = Math.round(outSize * 0.07);
+    const maxDim = outSize - pad * 2;
+    const scale = Math.min(maxDim / bw, maxDim / bh);
+    const dw = Math.max(1, Math.round(bw * scale));
+    const dh = Math.max(1, Math.round(bh * scale));
+    const dx = Math.round((outSize - dw) / 2);
+    const dy = Math.round(outSize - pad - dh);
+    octx.drawImage(tmp, minX, minY, bw, bh, dx, dy, dw, dh);
+    return encodeTransparentCanvas(out);
+  }
+
+  function processGeneratedCharacterSheet(imageBase64, mimeType, mode) {
+    return new Promise(function (resolve, reject) {
+      const img = new Image();
+      img.onload = function () {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) {
+          reject(new Error('생성된 이미지를 읽을 수 없습니다.'));
+          return;
+        }
+        if (mode === 'single') {
+          const cut = cutoutAndNormalizeCell(img, 0, 0, w, h, 340);
+          resolve({ default: cut, happy: '', steady: '', warn: '', danger: '' });
+          return;
+        }
+        const halfW = w / 2;
+        const halfH = h / 2;
+        const insetX = Math.round(halfW * 0.03);
+        const insetY = Math.round(halfH * 0.03);
+        const happy = cutoutAndNormalizeCell(img, 0, 0, halfW - insetX, halfH - insetY, 340);
+        const steady = cutoutAndNormalizeCell(img, halfW + insetX, 0, halfW - insetX, halfH - insetY, 340);
+        const warn = cutoutAndNormalizeCell(img, 0, halfH + insetY, halfW - insetX, halfH - insetY, 340);
+        const danger = cutoutAndNormalizeCell(img, halfW + insetX, halfH + insetY, halfW - insetX, halfH - insetY, 340);
+        resolve({
+          default: steady,
+          happy: happy,
+          steady: steady,
+          warn: warn,
+          danger: danger
+        });
+      };
+      img.onerror = function () { reject(new Error('생성된 캐릭터 이미지를 불러오지 못했습니다.')); };
+      img.src = 'data:' + (mimeType || 'image/png') + ';base64,' + imageBase64;
+    });
+  }
+
+  function renderAiMoodPreviewStrip() {
+    const wrap = document.getElementById('aiCharMoodPreviewWrap');
+    const grid = document.getElementById('aiCharMoodGrid');
+    if (!wrap || !grid || !charModalDraft) return;
+    const imgs = charModalDraft.customImages || {};
+    const moods = [
+      { key: 'happy', label: '예산 여유' },
+      { key: 'steady', label: '예산 보통' },
+      { key: 'warn', label: '예산 초과' },
+      { key: 'danger', label: '상환 필요' }
+    ];
+    const hasAnyMood = moods.some(function (m) { return !!imgs[m.key]; });
+    if (!hasAnyMood) {
+      wrap.style.display = 'none';
+      grid.innerHTML = '';
+      return;
+    }
+    wrap.style.display = 'block';
+    grid.innerHTML = moods.map(function (m) {
+      const src = imgs[m.key] || imgs.default || '';
+      const active = studioPreviewState === m.key ? ' active' : '';
+      return '<button type="button" class="ai-mood-card' + active + '" data-ai-mood-preview="' + m.key + '">' +
+        (src ? '<img src="' + esc(src) + '" alt="' + esc(m.label) + '">' : '') +
+        '<span>' + esc(m.label) + '</span>' +
+      '</button>';
+    }).join('');
   }
 
   function renderEvoGridInto(containerId, growth) {
@@ -2236,14 +2717,14 @@
     if (!window.PebblCharacter || !charModalDraft) return;
     const growth = PebblCharacter.computeGrowth(appData);
     const roomCfg = charModalDraft.room || { theme: 'studio', props: ['rug', 'lamp', 'plant'], note: '' };
-    const stateMeta = (PebblCharacter.STATE_META && PebblCharacter.STATE_META[currentFinancialState]) || { label: '예산 보통' };
+    const stageState = activeRoomTab === 'studio' ? (studioPreviewState || 'steady') : currentFinancialState;
+    const stateMeta = (PebblCharacter.STATE_META && PebblCharacter.STATE_META[stageState]) || { label: '예산 보통' };
     const shownLevel = previewEvolutionLevel || growth.level;
     const shownMeta = (PebblCharacter.LEVEL_META && PebblCharacter.LEVEL_META[shownLevel - 1]) || { title: growth.title };
 
     // 1. Live Diorama Stage
     const stageEl = document.getElementById('roomStage');
     if (stageEl) {
-      const stageState = activeRoomTab === 'studio' ? 'steady' : currentFinancialState;
       PebblCharacter.renderRoomStage(stageEl, stageState, growth, {
         size: 136,
         config: charModalDraft,
@@ -2323,6 +2804,8 @@
     const customPanel = document.getElementById('charCustomPanel');
     if (customPanel) customPanel.style.display = charModalDraft.preset === 'custom' ? 'block' : 'none';
 
+    renderAiMoodPreviewStrip();
+
     ['default', 'happy', 'steady', 'warn', 'danger'].forEach(function (k) {
       const st = document.getElementById('uploadStatus-' + k);
       if (!st) return;
@@ -2344,6 +2827,7 @@
 
   function closeCharacterRoom() {
     previewEvolutionLevel = null;
+    studioPreviewState = 'steady';
     const dlg = document.getElementById('characterRoomDialog');
     if (dlg) {
       if (typeof dlg.close === 'function' && dlg.open) dlg.close();
@@ -2356,6 +2840,7 @@
   function openCharacterModal(initialTab) {
     if (!window.PebblCharacter) return;
     previewEvolutionLevel = null;
+    studioPreviewState = currentFinancialState || 'steady';
     charModalDraft = JSON.parse(JSON.stringify(PebblCharacter.getConfig()));
     revokeStudioLocalGlb();
 
@@ -2363,10 +2848,12 @@
     const urlInput = document.getElementById('charModel3dUrl');
     const noteInput = document.getElementById('roomNoteInput');
     const glbName = document.getElementById('studioGlbFileName');
+    const aiLoading = document.getElementById('aiCharLoading');
     if (nameInput) nameInput.value = charModalDraft.name || '';
     if (urlInput) urlInput.value = (charModalDraft.model3d && charModalDraft.model3d.url) || '';
     if (noteInput) noteInput.value = (charModalDraft.room && charModalDraft.room.note) || '';
-    if (glbName) glbName.textContent = 'Blender·Spline에서 뽑은 .glb를 즉시 올려 확인';
+    if (glbName) glbName.textContent = '3D 모델 파일(.glb)을 올려 360° 미리보기';
+    if (aiLoading) aiLoading.classList.remove('show');
 
     const clips = (charModalDraft.model3d && charModalDraft.model3d.clips) || {};
     const cH = document.getElementById('clipHappy');
@@ -2528,8 +3015,102 @@
       charPresetGrid.addEventListener('click', function (e) {
         const card = e.target.closest('[data-char-preset]');
         if (!card || !charModalDraft) return;
-        charModalDraft.preset = card.getAttribute('data-char-preset');
+        const nextPreset = card.getAttribute('data-char-preset');
+        charModalDraft.preset = nextPreset;
         refreshCharacterRoomUi();
+        if (nextPreset === 'custom') {
+          const cp = document.getElementById('charCustomPanel');
+          if (cp && typeof cp.scrollIntoView === 'function') {
+            setTimeout(function () { cp.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+          }
+        }
+      });
+    }
+
+    const aiStyleChips = document.getElementById('aiCharStyleChips');
+    if (aiStyleChips) {
+      aiStyleChips.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-ai-style]');
+        if (!btn) return;
+        aiCharStyle = btn.getAttribute('data-ai-style') || 'ceramic';
+        aiStyleChips.querySelectorAll('[data-ai-style]').forEach(function (b) {
+          const isAct = b === btn;
+          b.classList.toggle('active', isAct);
+          b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+        });
+      });
+    }
+
+    const aiModeChips = document.getElementById('aiCharModeChips');
+    if (aiModeChips) {
+      aiModeChips.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-ai-mode]');
+        if (!btn) return;
+        aiCharMode = btn.getAttribute('data-ai-mode') || 'quad';
+        aiModeChips.querySelectorAll('[data-ai-mode]').forEach(function (b) {
+          const isAct = b === btn;
+          b.classList.toggle('active', isAct);
+          b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+        });
+      });
+    }
+
+    const aiMoodGrid = document.getElementById('aiCharMoodGrid');
+    if (aiMoodGrid) {
+      aiMoodGrid.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-ai-mood-preview]');
+        if (!btn) return;
+        studioPreviewState = btn.getAttribute('data-ai-mood-preview') || 'steady';
+        refreshCharacterRoomUi();
+      });
+    }
+
+    const aiPhotoInput = document.getElementById('aiCharPhotoInput');
+    if (aiPhotoInput) {
+      aiPhotoInput.addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        aiPhotoInput.value = '';
+        if (!file || !charModalDraft || aiCharGenerating) return;
+
+        aiCharGenerating = true;
+        const loadBox = document.getElementById('aiCharLoading');
+        const loadText = document.getElementById('aiCharLoadingText');
+        if (loadText) {
+          loadText.textContent = aiCharMode === 'quad'
+            ? 'AI가 사진 속 특징을 살려 4가지 표정 피규어를 빚고 있어요... (약 10~20초)'
+            : 'AI가 사진 속 특징을 살려 3D 피규어를 빚고 있어요... (약 10~15초)';
+        }
+        if (loadBox) loadBox.classList.add('show');
+
+        callGenerateCharacterApi(file, aiCharStyle, aiCharMode).then(function (res) {
+          if (loadText) loadText.textContent = '배경을 투명하게 정리하고 스테이지에 올리는 중...';
+          return processGeneratedCharacterSheet(res.imageBase64, res.mimeType, res.mode || aiCharMode).then(function (imgs) {
+            charModalDraft.preset = 'custom';
+            charModalDraft.customImages = imgs;
+            charModalDraft.stageImages = { lv1: '', lv2: '', lv3: '', lv4: '' };
+            charModalDraft.model3d = charModalDraft.model3d || { url: '', clips: {} };
+            charModalDraft.model3d.url = '';
+            const urlInput = document.getElementById('charModel3dUrl');
+            if (urlInput) urlInput.value = '';
+            revokeStudioLocalGlb();
+            studioPreviewState = (res.mode || aiCharMode) === 'quad' ? 'happy' : 'steady';
+            PebblCharacter.saveConfig(charModalDraft);
+            refreshCharacterRoomUi();
+            if (appData) renderCompanionStage(appData);
+            showToast((res.mode || aiCharMode) === 'quad'
+              ? '나만의 AI 캐릭터 4가지 표정이 완성되었어요! 표정을 눌러 미리 확인해 보세요.'
+              : '나만의 AI 캐릭터가 완성되었어요!');
+          });
+        }).catch(function (err) {
+          showToast(err && err.message ? err.message : 'AI 캐릭터 생성에 실패했습니다.', true);
+          if (err && err.code === 'AUTH_REQUIRED') {
+            closeCharacterRoom();
+            openConnectModal();
+          }
+        }).finally(function () {
+          aiCharGenerating = false;
+          if (loadBox) loadBox.classList.remove('show');
+        });
       });
     }
 
@@ -2665,9 +3246,8 @@
           danger: (document.getElementById('clipDanger') && document.getElementById('clipDanger').value.trim()) || 'focus'
         };
         PebblCharacter.saveConfig(charModalDraft);
-        refreshCharacterRoomUi();
-        if (appData) renderCompanionStage(appData);
-        showToast('작업실 설정을 저장했습니다.');
+        closeCharacterRoom();
+        showToast('작업실 설정이 저장되었습니다.');
       });
     }
 
@@ -2991,8 +3571,9 @@
     nlInput.addEventListener('input', function () {
       const parsed = JoonParser.parseNaturalLine(nlInput.value, appData && appData.today);
       if (parsed && (parsed.amount > 0 || parsed.item)) {
+        const resolvedPm = resolveConfiguredPaymentMethod(parsed.paymentMethod, appData);
         nlPreview.style.display = 'block';
-        nlPreview.textContent = '인식됨: ' + parsed.date.slice(5) + ' · ' + (parsed.item || '항목') + ' · ' + (parsed.amount > 0 ? fmtWon(parsed.amount) : '금액 미정') + ' · ' + parsed.paymentMethod;
+        nlPreview.textContent = '인식됨: ' + parsed.date.slice(5) + ' · ' + (parsed.item || '항목') + ' · ' + (parsed.amount > 0 ? fmtWon(parsed.amount) : '금액 미정') + ' · ' + resolvedPm;
       } else {
         nlPreview.style.display = 'none';
       }
@@ -3042,7 +3623,7 @@
               item: it.item,
               amount: it.amount,
               category: it.category || '변동 생활비',
-              paymentMethod: it.paymentMethod || '체크/생활비',
+              paymentMethod: resolveConfiguredPaymentMethod(it.paymentMethod || '체크/생활비', appData),
               memo: it.memo || 'AI 캡처 스캔',
               warning: warning,
               warningType: warningType
@@ -3208,7 +3789,9 @@
     document.getElementById('smsParseBtn').addEventListener('click', function () {
       const raw = document.getElementById('smsRawTextarea').value.trim();
       if (!raw) { showToast('문자나 명세서 내용을 붙여넣어 주세요.', true); return; }
-      smsDraftItems = JoonParser.parseBulkSmsAndStatement(raw, appData && appData.today, getAllLoadedExpenses());
+      smsDraftItems = JoonParser.parseBulkSmsAndStatement(raw, appData && appData.today, getAllLoadedExpenses()).map(function (it) {
+        return Object.assign({}, it, { paymentMethod: resolveConfiguredPaymentMethod(it.paymentMethod, appData) });
+      });
       if (!smsDraftItems.length) { showToast('금액이 포함된 결제 내역을 찾지 못했습니다.', true); return; }
       document.getElementById('smsStepInput').style.display = 'none';
       document.getElementById('smsStepReview').style.display = 'block';
@@ -3260,6 +3843,46 @@
       const btn = e.target.closest('.seg-btn');
       if (btn) setEntryTypeUI(btn.getAttribute('data-type'));
     });
+
+    const entryCardMatchHint = document.getElementById('entryCardMatchHint');
+    if (entryCardMatchHint) {
+      entryCardMatchHint.addEventListener('click', function (e) {
+        const sw = e.target.closest('[data-switch-pay]');
+        if (sw) {
+          const targetPm = sw.getAttribute('data-switch-pay');
+          const paySel = document.getElementById('entryPayment');
+          if (paySel && targetPm) {
+            ensureSelectOption(paySel, targetPm);
+            paySel.value = targetPm;
+            syncEntryExcludePerfUI();
+          }
+          return;
+        }
+        const openCards = e.target.closest('[data-open-card-settings]');
+        if (openCards) {
+          closeModal('entryModal');
+          openSettingsModal('cards');
+        }
+      });
+    }
+
+    const themeSegControl = document.getElementById('themeSegControl');
+    if (themeSegControl) {
+      themeSegControl.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-theme-pref]');
+        if (!btn) return;
+        setThemePreference(btn.getAttribute('data-theme-pref'));
+      });
+    }
+
+    const settingsGoFixedBtn = document.getElementById('settingsGoFixedBtn');
+    if (settingsGoFixedBtn) {
+      settingsGoFixedBtn.addEventListener('click', function () {
+        closeModal('settingsModal');
+        switchTab('ledger');
+        switchSubView('fixed');
+      });
+    }
 
     document.getElementById('entryCategory').addEventListener('change', function (e) {
       const val = e.target.value;
