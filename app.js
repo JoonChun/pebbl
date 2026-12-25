@@ -1043,6 +1043,7 @@
     const filtered = items.filter(function (it) {
       if (catFilter !== 'ALL') {
         if (catFilter === '고정비' && it.category.indexOf('고정비') !== 0) return false;
+        else if (catFilter === '기부' && it.category.indexOf('기부') === -1) return false;
         else if (catFilter === '소득' && !(it.recordType === 'income' || it.isIncome)) return false;
         else if (catFilter === '저축' && !(it.recordType === 'saving' || it.isSaving)) return false;
         else if (catFilter === '변동 생활비' && it.category.indexOf('변동') === -1) return false;
@@ -1163,7 +1164,7 @@
     monthItems.forEach(function (it) {
       const a = Math.abs(it.amount);
       if (it.recordType === 'income' || it.isIncome) return;
-      if (it.recordType === 'saving' || it.isSaving || it.category.indexOf('고정비') === 0) {
+      if (it.recordType === 'saving' || it.isSaving || it.category.indexOf('고정비') === 0 || it.category.indexOf('기부') === 0) {
         const key = it.category || '고정비';
         fixMap[key] = (fixMap[key] || 0) + a;
         fixTotal += a;
@@ -1803,7 +1804,7 @@
     document.getElementById('smsSaveAllBtn').disabled = !checkedItems.length;
     document.getElementById('smsSaveAllBtn').textContent = checkedItems.length + '건 한 번에 저장';
 
-    const cats = ['변동 생활비', '고정비(신용카드)', '고정비(자동이체)', '비상금/저축', '부채 상환', '소득'];
+    const cats = ['변동 생활비', '고정비(신용카드)', '고정비(자동이체)', '기부', '비상금/저축', '부채 상환', '소득'];
     const pays = getDynamicPaymentMethods(appData);
 
     document.getElementById('smsReviewList').innerHTML = smsDraftItems.map(function (it, i) {
@@ -3593,7 +3594,8 @@
         const pay = r.querySelector('.pr-pay').value;
         if (!item) return null;
         const isSav = /저축|CMA|비상금/.test(item);
-        return { label: item.slice(0, 8), item: item, amount: amt, category: isSav ? '비상금/저축' : '변동 생활비', paymentMethod: pay };
+        const isDon = /기부|헌금|십일조|후원|성금/.test(item);
+        return { label: item.slice(0, 8), item: item, amount: amt, category: isSav ? '비상금/저축' : (isDon ? '기부' : '변동 생활비'), paymentMethod: pay };
       }).filter(Boolean);
 
       const pd = Math.min(31, Math.max(1, Number(document.getElementById('setPaydayDay').value || 25)));

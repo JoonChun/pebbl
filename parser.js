@@ -48,6 +48,11 @@
       return { recordType: 'saving', category: '비상금/저축' };
     }
 
+    // 기부/헌금 판별
+    if (/(기부|헌금|십일조|후원금?|성금)/.test(s)) {
+      return { recordType: 'expense', category: '기부' };
+    }
+
     // 고정비 카드/자동이체 매칭
     if (/(월세|관리비|전기세|가스비|수도세|인터넷|통신비|요금제|넷플릭스|유튜브\s*프리미엄|스포티파이|ott|구독|보험료)/.test(s)) {
       const pmLow = String(paymentMethod || '').toLowerCase();

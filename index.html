@@ -331,6 +331,7 @@
               <button type="button" class="chip-btn active" data-cat="ALL">전체</button>
               <button type="button" class="chip-btn" data-cat="변동 생활비">변동 생활비</button>
               <button type="button" class="chip-btn" data-cat="고정비">고정비</button>
+              <button type="button" class="chip-btn" data-cat="기부">기부</button>
               <button type="button" class="chip-btn" data-cat="저축">비상금/저축</button>
               <button type="button" class="chip-btn" data-cat="소득">소득</button>
             </div>
@@ -382,7 +383,7 @@
 
           <div class="home-section">
             <div class="section-head">
-              <h2 class="section-title">고정비 · 저축 · 상환</h2>
+              <h2 class="section-title">고정비 · 기부 · 저축 · 상환</h2>
               <span class="section-meta num" style="color:var(--ink);font-weight:700;" id="catFixTotal">-</span>
             </div>
             <div id="catFixBars"></div>
@@ -426,6 +427,7 @@
                   <select id="fixCategory">
                     <option value="고정비(자동이체)">고정비(자동이체)</option>
                     <option value="고정비(신용카드)">고정비(신용카드)</option>
+                    <option value="기부">기부</option>
                     <option value="비상금/저축">비상금/저축</option>
                     <option value="부채 상환">부채 상환</option>
                   </select>
@@ -615,6 +617,7 @@
               <option value="변동 생활비">변동 생활비</option>
               <option value="고정비(신용카드)">고정비(신용카드)</option>
               <option value="고정비(자동이체)">고정비(자동이체)</option>
+              <option value="기부">기부</option>
               <option value="비상금/저축">비상금/저축</option>
               <option value="부채 상환">부채 상환</option>
               <option value="소득">소득</option>
@@ -896,6 +899,7 @@
             <select id="editFixCategory" class="s-inline-select">
               <option value="고정비(자동이체)">고정비(자동이체)</option>
               <option value="고정비(신용카드)">고정비(신용카드)</option>
+              <option value="기부">기부</option>
               <option value="비상금/저축">비상금/저축</option>
               <option value="부채 상환">부채 상환</option>
             </select>
