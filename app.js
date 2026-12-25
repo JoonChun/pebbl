@@ -2492,7 +2492,7 @@
     return canvas.toDataURL('image/png');
   }
 
-  function cutoutAndNormalizeCell(img, sx, sy, sw, sh, outSize, opts) {
+  function prepareCutoutCell(img, sx, sy, sw, sh, opts) {
     const options = opts || {};
     const skipCutout = !!options.skipCutout;
     const clearBottomRightCorner = !!options.clearBottomRightCorner;
@@ -2501,22 +2501,7 @@
     const rawH = Math.max(1, Math.round(sh));
 
     if (skipCutout) {
-      const outRaw = document.createElement('canvas');
-      outRaw.width = outSize;
-      outRaw.height = outSize;
-      const rctx = outRaw.getContext('2d');
-      const padRaw = Math.round(outSize * 0.04);
-      const maxDimRaw = outSize - padRaw * 2;
-      const scaleRaw = Math.min(maxDimRaw / rawW, maxDimRaw / rawH);
-      const dwRaw = Math.max(1, Math.round(rawW * scaleRaw));
-      const dhRaw = Math.max(1, Math.round(rawH * scaleRaw));
-      rctx.drawImage(
-        img, sx, sy, sw, sh,
-        Math.round((outSize - dwRaw) / 2),
-        Math.round((outSize - dhRaw) / 2),
-        dwRaw, dhRaw
-      );
-      return encodeTransparentCanvas(outRaw);
+      return { skipCutout: true, rawW: rawW, rawH: rawH, sx: sx, sy: sy, sw: sw, sh: sh };
     }
 
     // Cap working canvas at 440px per side so even 2048px+ sheets process instantaneously on mobile
@@ -2564,8 +2549,8 @@
 
     // Mask out tiny bottom-right corner watermark (e.g. consumer Gemini star) before flood-fill/bbox
     if (clearBottomRightCorner) {
-      const wmX0 = Math.floor(cw * 0.85);
-      const wmY0 = Math.floor(ch * 0.85);
+      const wmX0 = Math.floor(cw * 0.84);
+      const wmY0 = Math.floor(ch * 0.84);
       for (let y = wmY0; y < ch; y++) {
         for (let x = wmX0; x < cw; x++) {
           const idx = (y * cw + x) * 4;
@@ -2627,6 +2612,7 @@
 
       const HARD_TOL = 32;
       const STEP_TOL = 15;
+      const floorY0 = Math.floor(ch * 0.80);
       while (qHead < qTail) {
         const p = queue[qHead++];
         const x = p % cw;
@@ -2645,9 +2631,24 @@
           if (np < 0 || visited[np]) continue;
           const nIdx = np * 4;
           const distBg = bgDist(nIdx);
-          const dr = d[nIdx] - pr, dg = d[nIdx + 1] - pg, db = d[nIdx + 2] - pb;
-          const distStep = Math.sqrt(dr * dr + dg * dg + db * db);
-          if (distBg <= HARD_TOL || (distBg <= 46 && distStep <= STEP_TOL)) {
+          const nr = d[nIdx], ng = d[nIdx + 1], nb = d[nIdx + 2];
+          const drStep = nr - pr, dgStep = ng - pg, dbStep = nb - pb;
+          const distStep = Math.sqrt(drStep * drStep + dgStep * dgStep + dbStep * dbStep);
+          let isBackground = distBg <= HARD_TOL || (distBg <= 46 && distStep <= STEP_TOL);
+
+          // In the floor zone (bottom 20%), also clean up faint cast shadows that preserve background tint
+          if (!isBackground) {
+            const ny = (np - (np % cw)) / cw;
+            if (ny >= floorY0 && distBg <= 86 && distStep <= 22) {
+              const sR = bgR - nr, sG = bgG - ng, sB = bgB - nb;
+              if (sR >= -8 && sG >= -8 && sB >= -8) {
+                const spread = Math.max(Math.abs(sR - sG), Math.abs(sG - sB), Math.abs(sR - sB));
+                if (spread <= 18) isBackground = true;
+              }
+            }
+          }
+
+          if (isBackground) {
             visited[np] = 1;
             isBg[np] = 1;
             queue[qTail++] = np;
@@ -2671,8 +2672,8 @@
             (y + 1 < ch && isBg[p + cw]);
           if (adjBg) {
             const dist = bgDist(idx);
-            if (dist < 58) {
-              const ratio = Math.max(0, Math.min(1, (dist - 22) / 36));
+            if (dist < 62) {
+              const ratio = Math.max(0, Math.min(1, (dist - 24) / 38));
               d[idx + 3] = Math.round(d[idx + 3] * ratio);
             }
           }
@@ -2687,28 +2688,53 @@
       }
     }
 
+    const fallback = fgCount < totalPx * 0.03 || maxX <= minX || maxY <= minY;
+    if (!fallback) tctx.putImageData(imgData, 0, 0);
+    return {
+      skipCutout: false,
+      fallback: fallback,
+      tmp: tmp,
+      sx: sx, sy: sy, sw: sw, sh: sh,
+      minX: minX, minY: minY,
+      bw: fallback ? cw : (maxX - minX + 1),
+      bh: fallback ? ch : (maxY - minY + 1)
+    };
+  }
+
+  function renderNormalizedCell(cellData, img, outSize, sharedScale) {
     const out = document.createElement('canvas');
     out.width = outSize;
     out.height = outSize;
     const octx = out.getContext('2d');
 
-    // Fallback to raw crop if foreground area is unexpectedly tiny
-    if (fgCount < totalPx * 0.03 || maxX <= minX || maxY <= minY) {
-      octx.drawImage(img, sx, sy, sw, sh, 0, 0, outSize, outSize);
+    if (cellData.skipCutout) {
+      const padRaw = Math.round(outSize * 0.04);
+      const maxDimRaw = outSize - padRaw * 2;
+      const scaleRaw = Math.min(maxDimRaw / cellData.rawW, maxDimRaw / cellData.rawH);
+      const dwRaw = Math.max(1, Math.round(cellData.rawW * scaleRaw));
+      const dhRaw = Math.max(1, Math.round(cellData.rawH * scaleRaw));
+      octx.drawImage(
+        img, cellData.sx, cellData.sy, cellData.sw, cellData.sh,
+        Math.round((outSize - dwRaw) / 2),
+        Math.round((outSize - dhRaw) / 2),
+        dwRaw, dhRaw
+      );
       return encodeTransparentCanvas(out);
     }
 
-    tctx.putImageData(imgData, 0, 0);
-    const bw = maxX - minX + 1;
-    const bh = maxY - minY + 1;
-    const pad = Math.round(outSize * 0.07);
+    if (cellData.fallback) {
+      octx.drawImage(img, cellData.sx, cellData.sy, cellData.sw, cellData.sh, 0, 0, outSize, outSize);
+      return encodeTransparentCanvas(out);
+    }
+
+    const pad = Math.round(outSize * 0.06);
     const maxDim = outSize - pad * 2;
-    const scale = Math.min(maxDim / bw, maxDim / bh);
-    const dw = Math.max(1, Math.round(bw * scale));
-    const dh = Math.max(1, Math.round(bh * scale));
+    const scale = sharedScale || Math.min(maxDim / cellData.bw, maxDim / cellData.bh);
+    const dw = Math.max(1, Math.round(cellData.bw * scale));
+    const dh = Math.max(1, Math.round(cellData.bh * scale));
     const dx = Math.round((outSize - dw) / 2);
     const dy = Math.round(outSize - pad - dh);
-    octx.drawImage(tmp, minX, minY, bw, bh, dx, dy, dw, dh);
+    octx.drawImage(cellData.tmp, cellData.minX, cellData.minY, cellData.bw, cellData.bh, dx, dy, dw, dh);
     return encodeTransparentCanvas(out);
   }
 
@@ -2724,11 +2750,13 @@
           reject(new Error('이미지를 읽을 수 없습니다.'));
           return;
         }
+        const OUT_SIZE = 340;
         if (mode === 'single') {
-          const cut = cutoutAndNormalizeCell(img, 0, 0, w, h, 340, {
+          const cell = prepareCutoutCell(img, 0, 0, w, h, {
             skipCutout: skipCutout,
             clearBottomRightCorner: !skipCutout
           });
+          const cut = renderNormalizedCell(cell, img, OUT_SIZE, null);
           resolve({ default: cut, happy: '', steady: '', warn: '', danger: '' });
           return;
         }
@@ -2737,19 +2765,39 @@
         // Trim 3.5% along the inner seam so any accidental center grid line is skipped cleanly
         const insetX = Math.round(halfW * 0.035);
         const insetY = Math.round(halfH * 0.035);
-        const happy = cutoutAndNormalizeCell(img, 0, 0, halfW - insetX, halfH - insetY, 340, {
-          skipCutout: skipCutout
-        });
-        const steady = cutoutAndNormalizeCell(img, halfW + insetX, 0, halfW - insetX, halfH - insetY, 340, {
-          skipCutout: skipCutout
-        });
-        const warn = cutoutAndNormalizeCell(img, 0, halfH + insetY, halfW - insetX, halfH - insetY, 340, {
-          skipCutout: skipCutout
-        });
-        const danger = cutoutAndNormalizeCell(img, halfW + insetX, halfH + insetY, halfW - insetX, halfH - insetY, 340, {
-          skipCutout: skipCutout,
-          clearBottomRightCorner: !skipCutout
-        });
+        const cells = {
+          happy: prepareCutoutCell(img, 0, 0, halfW - insetX, halfH - insetY, {
+            skipCutout: skipCutout
+          }),
+          steady: prepareCutoutCell(img, halfW + insetX, 0, halfW - insetX, halfH - insetY, {
+            skipCutout: skipCutout
+          }),
+          warn: prepareCutoutCell(img, 0, halfH + insetY, halfW - insetX, halfH - insetY, {
+            skipCutout: skipCutout
+          }),
+          danger: prepareCutoutCell(img, halfW + insetX, halfH + insetY, halfW - insetX, halfH - insetY, {
+            skipCutout: skipCutout,
+            clearBottomRightCorner: !skipCutout
+          })
+        };
+
+        // Compute one shared scale across all 4 valid cells so body height & eye line stay identical across moods
+        let sharedScale = null;
+        if (!skipCutout) {
+          const valid = [cells.happy, cells.steady, cells.warn, cells.danger].filter(function (c) { return !c.fallback; });
+          if (valid.length) {
+            const maxBw = Math.max.apply(null, valid.map(function (c) { return c.bw; }));
+            const maxBh = Math.max.apply(null, valid.map(function (c) { return c.bh; }));
+            const pad = Math.round(OUT_SIZE * 0.06);
+            const maxDim = OUT_SIZE - pad * 2;
+            sharedScale = Math.min(maxDim / maxBw, maxDim / maxBh);
+          }
+        }
+
+        const happy = renderNormalizedCell(cells.happy, img, OUT_SIZE, sharedScale);
+        const steady = renderNormalizedCell(cells.steady, img, OUT_SIZE, sharedScale);
+        const warn = renderNormalizedCell(cells.warn, img, OUT_SIZE, sharedScale);
+        const danger = renderNormalizedCell(cells.danger, img, OUT_SIZE, sharedScale);
         resolve({
           default: steady,
           happy: happy,
