@@ -3111,8 +3111,102 @@ dialog.month-picker-dialog::backdrop {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-.ai-char-upload-btn {
+.ai-guide-step {
   margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.ai-guide-step-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+.ai-step-num {
+  width: 19px;
+  height: 19px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ai-step-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+}
+.ai-prompt-actions {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 8px;
+}
+.ai-prompt-copy-btn,
+.ai-gemini-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.12s, background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+.ai-prompt-copy-btn {
+  border: none;
+  background: var(--accent);
+  color: #fff;
+}
+.ai-prompt-copy-btn:active {
+  transform: scale(0.98);
+}
+.ai-prompt-copy-btn.copied {
+  background: #2F7D57;
+}
+.ai-gemini-link-btn {
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+.ai-gemini-link-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ai-prompt-details {
+  margin-top: 8px;
+}
+.ai-prompt-details summary {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  cursor: pointer;
+  user-select: none;
+}
+.ai-prompt-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-sub);
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.ai-char-upload-btn {
+  margin-top: 0;
   margin-bottom: 0;
 }
 .ai-char-privacy {

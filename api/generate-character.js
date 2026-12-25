@@ -268,7 +268,14 @@ module.exports = async function handler(req, res) {
       const errText = await resp.text().catch(() => '');
       console.error('Gemini Image API error:', m, resp.status, errText.slice(0, 400));
       if (resp.status === 429) {
-        res.status(429).json({ ok: false, error: 'AI 이미지 생성 사용량 한도에 잠시 도달했습니다. 1분 후 다시 시도해 주세요.' });
+        const isFreeTierZero = /limit:\s*0|free_tier/i.test(errText);
+        res.status(429).json({
+          ok: false,
+          code: isFreeTierZero ? 'IMAGE_BILLING_REQUIRED' : 'UPSTREAM_RATE_LIMITED',
+          error: isFreeTierZero
+            ? '현재 연결된 Gemini API 키(무료 플랜)에서는 이미지 생성 모델이 지원되지 않습니다. 제미나이 무료 프롬프트 복사 방식을 이용해 주세요.'
+            : 'AI 이미지 생성 사용량 한도에 잠시 도달했습니다. 1분 후 다시 시도해 주세요.'
+        });
         return;
       }
       // Retry fallback models only if model not found / unsupported (404 / 400)

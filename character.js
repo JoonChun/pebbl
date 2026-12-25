@@ -84,7 +84,7 @@
     { id: 'pebble', name: '피블', desc: '매트 세라믹 조약돌 캐릭터' },
     { id: 'sprout', name: '새싹 화분', desc: '성장할수록 꽃이 피는 새싹' },
     { id: 'pixel',  name: '복셀 버디', desc: '입체 복셀 스타일 캐릭터' },
-    { id: 'custom', name: '내 캐릭터', desc: '사진으로 AI 캐릭터 만들기 · 이미지' }
+    { id: 'custom', name: '내 캐릭터', desc: '제미나이(무료)로 사진 캐릭터 만들기' }
   ];
 
   const OWNER_PRESET = {

@@ -2379,6 +2379,9 @@
   let aiCharStyle = 'ceramic';
   let aiCharMode = 'quad';
   let aiCharGenerating = false;
+  let aiCharCutoutEnabled = true;
+  let aiCharLastSheet = null;
+  let aiCharCopyTimer = null;
 
   function revokeStudioLocalGlb() {
     if (studioLocalGlbUrl) {
@@ -2387,38 +2390,98 @@
     }
   }
 
-  async function callGenerateCharacterApi(file, style, mode) {
-    const hasFb = !!(window.PebblFirebase && window.PebblFirebase.getIdToken);
-    const token = hasFb ? await window.PebblFirebase.getIdToken() : null;
-    if (!token) {
-      const err = new Error('Google 로그인 후 사진으로 AI 캐릭터를 만들 수 있어요.');
-      err.code = 'AUTH_REQUIRED';
-      throw err;
+  function buildGeminiFreePrompt(style, mode) {
+    let styleDesc = '따뜻하고 미니멀한 무광 도자기·세라믹 3D 디자이너 토이 피규어(부드러운 자연광, 매트 질감)';
+    if (style === 'clay') {
+      styleDesc = '손으로 빚은 듯한 말랑하고 포근한 스톱모션 클레이 3D 피규어(둥근 윤곽, 따뜻한 무광 점토 질감)';
+    } else if (style === 'voxel') {
+      styleDesc = '귀엽고 미니멀한 3D 복셀(모서리가 살짝 둥근 입체 큐브) 피규어(부드러운 무광 세라믹 조명)';
     }
-    const imgPayload = await prepareImageForScan(file, 1024);
-    const resp = await fetch('/api/generate-character', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + token
-      },
-      body: JSON.stringify({
-        imageBase64: imgPayload.imageBase64,
-        mimeType: imgPayload.mimeType,
-        style: style || 'ceramic',
-        mode: mode || 'quad'
-      })
+
+    const header = [
+      '첨부한 사진 속 주인공(반려견·고양이·사람·인형 등)의 가장 알아보기 쉬운 특징(털 색과 무늬, 귀 모양, 또는 헤어스타일·안경·옷 색감과 분위기)을 그대로 살려서, 전신 치비(2~3등신) ' + styleDesc + '로 만들어 주세요.',
+      '',
+      '[필수 이미지 규칙]',
+      '- 비율: 1:1 정사각형',
+      '- 배경: 완전히 균일한 단색 연하늘 회색(#D6E4F0) 배경만 사용',
+      '- 절대 금지: 바닥 그림자, 그라데이션, 비네팅, 배경 소품, 칸 나누는 선(그리드선), 테두리, 글자·숫자·라벨은 일절 넣지 마세요.'
+    ];
+
+    if (mode === 'single') {
+      return header.concat([
+        '',
+        '[구도]',
+        '정면을 바라보는 전신 피규어 1개를 화면 정중앙에 배치하고(전체 높이의 약 68%), 사방에 넉넉한 단색(#D6E4F0) 여백을 두세요. 따뜻하고 기분 좋은 미소로 편안하게 앉아 있거나 서 있는 자세로 그려주세요.'
+      ]).join('\n');
+    }
+
+    return header.concat([
+      '',
+      '[2×2 표정 시트 구성]',
+      '보이지 않는 2×2 격자의 각 칸 정중앙에 완전히 동일한 주인공 피규어 4개를 배치하고, 캐릭터 사방에 넉넉한 단색(#D6E4F0) 여백을 두세요(서로 겹치거나 가장자리에 닿지 않게):',
+      '1. 왼쪽 위 (예산 여유): 환하게 웃으며 반짝이는 눈, 작은 앞발(또는 두 손)을 신나게 들고 머리 위에 작은 세이지 그린 새싹 잎 장식',
+      '2. 오른쪽 위 (예산 보통): 편안하고 온화한 미소로 차분하게 앉아 있거나 서 있는 기본 자세',
+      '3. 왼쪽 아래 (예산 초과): 귀엽게 눈썹을 살짝 찡그리고 걱정스러운 표정으로 두 앞발(또는 두 손)을 모으거나 볼에 댄 자세',
+      '4. 오른쪽 아래 (상환 필요): 결연하고 귀여운 집중 표정으로 차분한 청록색 머리띠를 두른 절약 의지 자세'
+    ]).join('\n');
+  }
+
+  function syncGeminiPromptUi() {
+    const previewEl = document.getElementById('aiCharPromptPreview');
+    if (previewEl) previewEl.value = buildGeminiFreePrompt(aiCharStyle, aiCharMode);
+
+    const titleEl = document.getElementById('aiCharUploadTitle');
+    const subEl = document.getElementById('aiCharUploadSub');
+    if (titleEl) {
+      titleEl.textContent = aiCharMode === 'quad'
+        ? '완성된 2×2 시트 이미지 올리기'
+        : '완성된 캐릭터 이미지 올리기';
+    }
+    if (subEl) {
+      subEl.textContent = aiCharMode === 'quad'
+        ? '올리면 자동으로 4가지 표정으로 자르고 배경을 투명화해요'
+        : '배경을 자동으로 투명하게 정리해 스테이지에 올려요';
+    }
+
+    const toggleBtn = document.getElementById('aiCharToggleCutoutBtn');
+    if (toggleBtn) {
+      toggleBtn.style.display = aiCharLastSheet ? 'inline-flex' : 'none';
+      toggleBtn.textContent = aiCharCutoutEnabled ? '배경 투명화: 켜짐' : '배경 투명화: 원본 유지';
+    }
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (e) {}
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || '')); };
+      reader.onerror = function () { reject(new Error('이미지 파일을 읽지 못했습니다.')); };
+      reader.readAsDataURL(file);
     });
-    const text = await resp.text();
-    let json = null;
-    try { json = JSON.parse(text); } catch (e) {}
-    if (!resp.ok || !json || !json.ok || !json.imageBase64) {
-      const msg = (json && json.error) || ('AI 캐릭터 생성 실패 (HTTP ' + resp.status + ')');
-      const err = new Error(msg);
-      err.code = (json && json.code) || 'GEN_ERROR';
-      throw err;
-    }
-    return json;
   }
 
   function encodeTransparentCanvas(canvas) {
@@ -2429,9 +2492,39 @@
     return canvas.toDataURL('image/png');
   }
 
-  function cutoutAndNormalizeCell(img, sx, sy, sw, sh, outSize) {
-    const cw = Math.max(1, Math.round(sw));
-    const ch = Math.max(1, Math.round(sh));
+  function cutoutAndNormalizeCell(img, sx, sy, sw, sh, outSize, opts) {
+    const options = opts || {};
+    const skipCutout = !!options.skipCutout;
+    const clearBottomRightCorner = !!options.clearBottomRightCorner;
+
+    const rawW = Math.max(1, Math.round(sw));
+    const rawH = Math.max(1, Math.round(sh));
+
+    if (skipCutout) {
+      const outRaw = document.createElement('canvas');
+      outRaw.width = outSize;
+      outRaw.height = outSize;
+      const rctx = outRaw.getContext('2d');
+      const padRaw = Math.round(outSize * 0.04);
+      const maxDimRaw = outSize - padRaw * 2;
+      const scaleRaw = Math.min(maxDimRaw / rawW, maxDimRaw / rawH);
+      const dwRaw = Math.max(1, Math.round(rawW * scaleRaw));
+      const dhRaw = Math.max(1, Math.round(rawH * scaleRaw));
+      rctx.drawImage(
+        img, sx, sy, sw, sh,
+        Math.round((outSize - dwRaw) / 2),
+        Math.round((outSize - dhRaw) / 2),
+        dwRaw, dhRaw
+      );
+      return encodeTransparentCanvas(outRaw);
+    }
+
+    // Cap working canvas at 440px per side so even 2048px+ sheets process instantaneously on mobile
+    const maxWork = 440;
+    const workScale = Math.min(1, maxWork / Math.max(rawW, rawH));
+    const cw = Math.max(1, Math.round(rawW * workScale));
+    const ch = Math.max(1, Math.round(rawH * workScale));
+
     const tmp = document.createElement('canvas');
     tmp.width = cw;
     tmp.height = ch;
@@ -2441,115 +2534,155 @@
     const imgData = tctx.getImageData(0, 0, cw, ch);
     const d = imgData.data;
 
-    // Sample 4 corner patches (4x4 each) and compute median background RGB
-    const rs = [], gs = [], bs = [];
+    // Sample corner patches (exclude bottom-right corner if Gemini sparkle watermark may sit there)
+    const rs = [], gs = [], bs = [], alphas = [];
     const patches = [
       [0, 0],
-      [Math.max(0, cw - 4), 0],
-      [0, Math.max(0, ch - 4)],
-      [Math.max(0, cw - 4), Math.max(0, ch - 4)]
+      [Math.max(0, cw - 5), 0],
+      [0, Math.max(0, ch - 5)]
     ];
+    if (!clearBottomRightCorner) {
+      patches.push([Math.max(0, cw - 5), Math.max(0, ch - 5)]);
+    }
     patches.forEach(function (pt) {
-      for (let py = pt[1]; py < Math.min(ch, pt[1] + 4); py++) {
-        for (let px = pt[0]; px < Math.min(cw, pt[0] + 4); px++) {
+      for (let py = pt[1]; py < Math.min(ch, pt[1] + 5); py++) {
+        for (let px = pt[0]; px < Math.min(cw, pt[0] + 5); px++) {
           const idx = (py * cw + px) * 4;
           rs.push(d[idx]);
           gs.push(d[idx + 1]);
           bs.push(d[idx + 2]);
+          alphas.push(d[idx + 3]);
         }
       }
     });
-    const med = function (arr) {
+    const med = function (arr, fallback) {
       const s = arr.slice().sort(function (a, b) { return a - b; });
-      return s[Math.floor(s.length / 2)] || 235;
+      return s.length ? s[Math.floor(s.length / 2)] : fallback;
     };
-    const bgR = med(rs), bgG = med(gs), bgB = med(bs);
+    const bgR = med(rs, 224), bgG = med(gs, 232), bgB = med(bs, 240);
+    const medAlpha = med(alphas, 255);
 
-    const totalPx = cw * ch;
-    const visited = new Uint8Array(totalPx);
-    const isBg = new Uint8Array(totalPx);
-    const queue = new Int32Array(totalPx);
-    let qHead = 0, qTail = 0;
-
-    function bgDist(idx) {
-      const dr = d[idx] - bgR;
-      const dg = d[idx + 1] - bgG;
-      const db = d[idx + 2] - bgB;
-      return Math.sqrt(dr * dr + dg * dg + db * db);
-    }
-
-    function trySeed(x, y) {
-      const p = y * cw + x;
-      if (visited[p]) return;
-      if (bgDist(p * 4) <= 36) {
-        visited[p] = 1;
-        isBg[p] = 1;
-        queue[qTail++] = p;
-      }
-    }
-
-    for (let x = 0; x < cw; x++) { trySeed(x, 0); trySeed(x, ch - 1); }
-    for (let y = 1; y < ch - 1; y++) { trySeed(0, y); trySeed(cw - 1, y); }
-
-    const HARD_TOL = 32;
-    const STEP_TOL = 15;
-    while (qHead < qTail) {
-      const p = queue[qHead++];
-      const x = p % cw;
-      const y = (p - x) / cw;
-      const pIdx = p * 4;
-      const pr = d[pIdx], pg = d[pIdx + 1], pb = d[pIdx + 2];
-
-      const neighbors = [
-        x > 0 ? p - 1 : -1,
-        x + 1 < cw ? p + 1 : -1,
-        y > 0 ? p - cw : -1,
-        y + 1 < ch ? p + cw : -1
-      ];
-      for (let ni = 0; ni < 4; ni++) {
-        const np = neighbors[ni];
-        if (np < 0 || visited[np]) continue;
-        const nIdx = np * 4;
-        const distBg = bgDist(nIdx);
-        const dr = d[nIdx] - pr, dg = d[nIdx + 1] - pg, db = d[nIdx + 2] - pb;
-        const distStep = Math.sqrt(dr * dr + dg * dg + db * db);
-        if (distBg <= HARD_TOL || (distBg <= 46 && distStep <= STEP_TOL)) {
-          visited[np] = 1;
-          isBg[np] = 1;
-          queue[qTail++] = np;
-        }
-      }
-    }
-
-    // Apply transparency to background + soft 1px feathering on boundary pixels
-    let fgCount = 0;
-    let minX = cw, minY = ch, maxX = -1, maxY = -1;
-    for (let y = 0; y < ch; y++) {
-      for (let x = 0; x < cw; x++) {
-        const p = y * cw + x;
-        const idx = p * 4;
-        if (isBg[p]) {
-          d[idx + 3] = 0;
-          continue;
-        }
-        const adjBg =
-          (x > 0 && isBg[p - 1]) ||
-          (x + 1 < cw && isBg[p + 1]) ||
-          (y > 0 && isBg[p - cw]) ||
-          (y + 1 < ch && isBg[p + cw]);
-        if (adjBg) {
-          const dist = bgDist(idx);
-          if (dist < 58) {
-            const ratio = Math.max(0, Math.min(1, (dist - 22) / 36));
-            d[idx + 3] = Math.round(d[idx + 3] * ratio);
+    // Mask out tiny bottom-right corner watermark (e.g. consumer Gemini star) before flood-fill/bbox
+    if (clearBottomRightCorner) {
+      const wmX0 = Math.floor(cw * 0.85);
+      const wmY0 = Math.floor(ch * 0.85);
+      for (let y = wmY0; y < ch; y++) {
+        for (let x = wmX0; x < cw; x++) {
+          const idx = (y * cw + x) * 4;
+          if (medAlpha < 40) {
+            d[idx + 3] = 0;
+          } else {
+            d[idx] = bgR;
+            d[idx + 1] = bgG;
+            d[idx + 2] = bgB;
+            d[idx + 3] = 255;
           }
         }
-        if (d[idx + 3] > 28) {
-          fgCount++;
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
+      }
+    }
+
+    const totalPx = cw * ch;
+    let fgCount = 0;
+    let minX = cw, minY = ch, maxX = -1, maxY = -1;
+
+    if (medAlpha < 40) {
+      // Image already has a transparent background: preserve alpha and just compute tight foreground bbox
+      for (let y = 0; y < ch; y++) {
+        for (let x = 0; x < cw; x++) {
+          const idx = (y * cw + x) * 4;
+          if (d[idx + 3] > 28) {
+            fgCount++;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+    } else {
+      const visited = new Uint8Array(totalPx);
+      const isBg = new Uint8Array(totalPx);
+      const queue = new Int32Array(totalPx);
+      let qHead = 0, qTail = 0;
+
+      function bgDist(idx) {
+        const dr = d[idx] - bgR;
+        const dg = d[idx + 1] - bgG;
+        const db = d[idx + 2] - bgB;
+        return Math.sqrt(dr * dr + dg * dg + db * db);
+      }
+
+      function trySeed(x, y) {
+        const p = y * cw + x;
+        if (visited[p]) return;
+        if (bgDist(p * 4) <= 38) {
+          visited[p] = 1;
+          isBg[p] = 1;
+          queue[qTail++] = p;
+        }
+      }
+
+      for (let x = 0; x < cw; x++) { trySeed(x, 0); trySeed(x, ch - 1); }
+      for (let y = 1; y < ch - 1; y++) { trySeed(0, y); trySeed(cw - 1, y); }
+
+      const HARD_TOL = 32;
+      const STEP_TOL = 15;
+      while (qHead < qTail) {
+        const p = queue[qHead++];
+        const x = p % cw;
+        const y = (p - x) / cw;
+        const pIdx = p * 4;
+        const pr = d[pIdx], pg = d[pIdx + 1], pb = d[pIdx + 2];
+
+        const neighbors = [
+          x > 0 ? p - 1 : -1,
+          x + 1 < cw ? p + 1 : -1,
+          y > 0 ? p - cw : -1,
+          y + 1 < ch ? p + cw : -1
+        ];
+        for (let ni = 0; ni < 4; ni++) {
+          const np = neighbors[ni];
+          if (np < 0 || visited[np]) continue;
+          const nIdx = np * 4;
+          const distBg = bgDist(nIdx);
+          const dr = d[nIdx] - pr, dg = d[nIdx + 1] - pg, db = d[nIdx + 2] - pb;
+          const distStep = Math.sqrt(dr * dr + dg * dg + db * db);
+          if (distBg <= HARD_TOL || (distBg <= 46 && distStep <= STEP_TOL)) {
+            visited[np] = 1;
+            isBg[np] = 1;
+            queue[qTail++] = np;
+          }
+        }
+      }
+
+      // Apply transparency to background + soft 1px feathering on boundary pixels
+      for (let y = 0; y < ch; y++) {
+        for (let x = 0; x < cw; x++) {
+          const p = y * cw + x;
+          const idx = p * 4;
+          if (isBg[p]) {
+            d[idx + 3] = 0;
+            continue;
+          }
+          const adjBg =
+            (x > 0 && isBg[p - 1]) ||
+            (x + 1 < cw && isBg[p + 1]) ||
+            (y > 0 && isBg[p - cw]) ||
+            (y + 1 < ch && isBg[p + cw]);
+          if (adjBg) {
+            const dist = bgDist(idx);
+            if (dist < 58) {
+              const ratio = Math.max(0, Math.min(1, (dist - 22) / 36));
+              d[idx + 3] = Math.round(d[idx + 3] * ratio);
+            }
+          }
+          if (d[idx + 3] > 28) {
+            fgCount++;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
         }
       }
     }
@@ -2579,29 +2712,44 @@
     return encodeTransparentCanvas(out);
   }
 
-  function processGeneratedCharacterSheet(imageBase64, mimeType, mode) {
+  function processGeneratedCharacterSheet(imageDataOrBase64, mimeType, mode, opts) {
+    const options = opts || {};
+    const skipCutout = !!options.skipCutout;
     return new Promise(function (resolve, reject) {
       const img = new Image();
       img.onload = function () {
         const w = img.naturalWidth || img.width;
         const h = img.naturalHeight || img.height;
         if (!w || !h) {
-          reject(new Error('생성된 이미지를 읽을 수 없습니다.'));
+          reject(new Error('이미지를 읽을 수 없습니다.'));
           return;
         }
         if (mode === 'single') {
-          const cut = cutoutAndNormalizeCell(img, 0, 0, w, h, 340);
+          const cut = cutoutAndNormalizeCell(img, 0, 0, w, h, 340, {
+            skipCutout: skipCutout,
+            clearBottomRightCorner: !skipCutout
+          });
           resolve({ default: cut, happy: '', steady: '', warn: '', danger: '' });
           return;
         }
         const halfW = w / 2;
         const halfH = h / 2;
-        const insetX = Math.round(halfW * 0.03);
-        const insetY = Math.round(halfH * 0.03);
-        const happy = cutoutAndNormalizeCell(img, 0, 0, halfW - insetX, halfH - insetY, 340);
-        const steady = cutoutAndNormalizeCell(img, halfW + insetX, 0, halfW - insetX, halfH - insetY, 340);
-        const warn = cutoutAndNormalizeCell(img, 0, halfH + insetY, halfW - insetX, halfH - insetY, 340);
-        const danger = cutoutAndNormalizeCell(img, halfW + insetX, halfH + insetY, halfW - insetX, halfH - insetY, 340);
+        // Trim 3.5% along the inner seam so any accidental center grid line is skipped cleanly
+        const insetX = Math.round(halfW * 0.035);
+        const insetY = Math.round(halfH * 0.035);
+        const happy = cutoutAndNormalizeCell(img, 0, 0, halfW - insetX, halfH - insetY, 340, {
+          skipCutout: skipCutout
+        });
+        const steady = cutoutAndNormalizeCell(img, halfW + insetX, 0, halfW - insetX, halfH - insetY, 340, {
+          skipCutout: skipCutout
+        });
+        const warn = cutoutAndNormalizeCell(img, 0, halfH + insetY, halfW - insetX, halfH - insetY, 340, {
+          skipCutout: skipCutout
+        });
+        const danger = cutoutAndNormalizeCell(img, halfW + insetX, halfH + insetY, halfW - insetX, halfH - insetY, 340, {
+          skipCutout: skipCutout,
+          clearBottomRightCorner: !skipCutout
+        });
         resolve({
           default: steady,
           happy: happy,
@@ -2610,8 +2758,51 @@
           danger: danger
         });
       };
-      img.onerror = function () { reject(new Error('생성된 캐릭터 이미지를 불러오지 못했습니다.')); };
-      img.src = 'data:' + (mimeType || 'image/png') + ';base64,' + imageBase64;
+      img.onerror = function () { reject(new Error('캐릭터 이미지를 불러오지 못했습니다.')); };
+      const src = String(imageDataOrBase64 || '');
+      img.src = src.indexOf('data:') === 0
+        ? src
+        : ('data:' + (mimeType || 'image/png') + ';base64,' + src);
+    });
+  }
+
+  function applyUploadedCharacterSheet(dataUrl, mode, silentToast) {
+    if (!charModalDraft || !dataUrl) return Promise.resolve();
+    const loadBox = document.getElementById('aiCharLoading');
+    const loadText = document.getElementById('aiCharLoadingText');
+    if (loadText) {
+      loadText.textContent = mode === 'quad'
+        ? (aiCharCutoutEnabled ? '4가지 표정으로 자르고 배경을 투명하게 정리하는 중...' : '4가지 표정으로 깔끔하게 자르는 중...')
+        : (aiCharCutoutEnabled ? '배경을 투명하게 정리하고 스테이지에 올리는 중...' : '스테이지에 맞게 정리하는 중...');
+    }
+    if (loadBox) loadBox.classList.add('show');
+    aiCharGenerating = true;
+
+    return processGeneratedCharacterSheet(dataUrl, '', mode, { skipCutout: !aiCharCutoutEnabled }).then(function (imgs) {
+      charModalDraft.preset = 'custom';
+      charModalDraft.customImages = imgs;
+      charModalDraft.stageImages = { lv1: '', lv2: '', lv3: '', lv4: '' };
+      charModalDraft.model3d = charModalDraft.model3d || { url: '', clips: {} };
+      charModalDraft.model3d.url = '';
+      const urlInput = document.getElementById('charModel3dUrl');
+      if (urlInput) urlInput.value = '';
+      revokeStudioLocalGlb();
+      if (!silentToast) {
+        studioPreviewState = mode === 'quad' ? 'happy' : 'steady';
+      }
+      PebblCharacter.saveConfig(charModalDraft);
+      refreshCharacterRoomUi();
+      if (appData) renderCompanionStage(appData);
+      if (!silentToast) {
+        showToast(mode === 'quad'
+          ? '4가지 표정으로 자르고 배경을 정리했어요! 아래 표정을 눌러 확인해 보세요.'
+          : '나만의 캐릭터를 스테이지에 올렸어요!');
+      }
+    }).catch(function (err) {
+      showToast(err && err.message ? err.message : '이미지 처리에 실패했습니다.', true);
+    }).finally(function () {
+      aiCharGenerating = false;
+      if (loadBox) loadBox.classList.remove('show');
     });
   }
 
@@ -2627,12 +2818,18 @@
       { key: 'danger', label: '상환 필요' }
     ];
     const hasAnyMood = moods.some(function (m) { return !!imgs[m.key]; });
-    if (!hasAnyMood) {
+    const hasAnyImg = hasAnyMood || !!imgs.default;
+    if (!hasAnyImg) {
       wrap.style.display = 'none';
       grid.innerHTML = '';
       return;
     }
     wrap.style.display = 'block';
+    if (!hasAnyMood) {
+      // Single-image upload: still show toggle button header if aiCharLastSheet is active
+      grid.innerHTML = '';
+      return;
+    }
     grid.innerHTML = moods.map(function (m) {
       const src = imgs[m.key] || imgs.default || '';
       const active = studioPreviewState === m.key ? ' active' : '';
@@ -2805,6 +3002,7 @@
     if (customPanel) customPanel.style.display = charModalDraft.preset === 'custom' ? 'block' : 'none';
 
     renderAiMoodPreviewStrip();
+    syncGeminiPromptUi();
 
     ['default', 'happy', 'steady', 'warn', 'danger'].forEach(function (k) {
       const st = document.getElementById('uploadStatus-' + k);
@@ -2828,6 +3026,7 @@
   function closeCharacterRoom() {
     previewEvolutionLevel = null;
     studioPreviewState = 'steady';
+    aiCharLastSheet = null;
     const dlg = document.getElementById('characterRoomDialog');
     if (dlg) {
       if (typeof dlg.close === 'function' && dlg.open) dlg.close();
@@ -2841,6 +3040,8 @@
     if (!window.PebblCharacter) return;
     previewEvolutionLevel = null;
     studioPreviewState = currentFinancialState || 'steady';
+    aiCharLastSheet = null;
+    aiCharCutoutEnabled = true;
     charModalDraft = JSON.parse(JSON.stringify(PebblCharacter.getConfig()));
     revokeStudioLocalGlb();
 
@@ -3038,6 +3239,7 @@
           b.classList.toggle('active', isAct);
           b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
         });
+        syncGeminiPromptUi();
       });
     }
 
@@ -3052,6 +3254,30 @@
           b.classList.toggle('active', isAct);
           b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
         });
+        syncGeminiPromptUi();
+      });
+    }
+
+    const aiCopyPromptBtn = document.getElementById('aiCharCopyPromptBtn');
+    if (aiCopyPromptBtn) {
+      aiCopyPromptBtn.addEventListener('click', function () {
+        const promptText = buildGeminiFreePrompt(aiCharStyle, aiCharMode);
+        copyTextToClipboard(promptText).then(function (ok) {
+          if (ok) {
+            aiCopyPromptBtn.classList.add('copied');
+            aiCopyPromptBtn.textContent = '복사 완료 ✓';
+            clearTimeout(aiCharCopyTimer);
+            aiCharCopyTimer = setTimeout(function () {
+              aiCopyPromptBtn.classList.remove('copied');
+              aiCopyPromptBtn.textContent = '프롬프트 복사';
+            }, 2200);
+            showToast('프롬프트를 복사했어요! 제미나이에 사진과 함께 붙여넣어 주세요.');
+          } else {
+            const details = aiCopyPromptBtn.closest('.ai-guide-step') && aiCopyPromptBtn.closest('.ai-guide-step').querySelector('.ai-prompt-details');
+            if (details) details.open = true;
+            showToast('자동 복사가 차단되어 프롬프트를 펼쳤어요. 직접 복사해 주세요.', true);
+          }
+        });
       });
     }
 
@@ -3065,51 +3291,32 @@
       });
     }
 
-    const aiPhotoInput = document.getElementById('aiCharPhotoInput');
-    if (aiPhotoInput) {
-      aiPhotoInput.addEventListener('change', function (e) {
+    const aiToggleCutoutBtn = document.getElementById('aiCharToggleCutoutBtn');
+    if (aiToggleCutoutBtn) {
+      aiToggleCutoutBtn.addEventListener('click', function () {
+        if (!aiCharLastSheet || aiCharGenerating) return;
+        aiCharCutoutEnabled = !aiCharCutoutEnabled;
+        syncGeminiPromptUi();
+        applyUploadedCharacterSheet(aiCharLastSheet.dataUrl, aiCharLastSheet.mode, true).then(function () {
+          showToast(aiCharCutoutEnabled ? '배경 자동 투명화를 켰어요.' : '배경 투명화를 끄고 원본으로 표시했어요.');
+        });
+      });
+    }
+
+    const aiSheetInput = document.getElementById('aiCharSheetInput');
+    if (aiSheetInput) {
+      aiSheetInput.addEventListener('change', function (e) {
         const file = e.target.files && e.target.files[0];
-        aiPhotoInput.value = '';
+        aiSheetInput.value = '';
         if (!file || !charModalDraft || aiCharGenerating) return;
 
-        aiCharGenerating = true;
-        const loadBox = document.getElementById('aiCharLoading');
-        const loadText = document.getElementById('aiCharLoadingText');
-        if (loadText) {
-          loadText.textContent = aiCharMode === 'quad'
-            ? 'AI가 사진 속 특징을 살려 4가지 표정 피규어를 빚고 있어요... (약 10~20초)'
-            : 'AI가 사진 속 특징을 살려 3D 피규어를 빚고 있어요... (약 10~15초)';
-        }
-        if (loadBox) loadBox.classList.add('show');
-
-        callGenerateCharacterApi(file, aiCharStyle, aiCharMode).then(function (res) {
-          if (loadText) loadText.textContent = '배경을 투명하게 정리하고 스테이지에 올리는 중...';
-          return processGeneratedCharacterSheet(res.imageBase64, res.mimeType, res.mode || aiCharMode).then(function (imgs) {
-            charModalDraft.preset = 'custom';
-            charModalDraft.customImages = imgs;
-            charModalDraft.stageImages = { lv1: '', lv2: '', lv3: '', lv4: '' };
-            charModalDraft.model3d = charModalDraft.model3d || { url: '', clips: {} };
-            charModalDraft.model3d.url = '';
-            const urlInput = document.getElementById('charModel3dUrl');
-            if (urlInput) urlInput.value = '';
-            revokeStudioLocalGlb();
-            studioPreviewState = (res.mode || aiCharMode) === 'quad' ? 'happy' : 'steady';
-            PebblCharacter.saveConfig(charModalDraft);
-            refreshCharacterRoomUi();
-            if (appData) renderCompanionStage(appData);
-            showToast((res.mode || aiCharMode) === 'quad'
-              ? '나만의 AI 캐릭터 4가지 표정이 완성되었어요! 표정을 눌러 미리 확인해 보세요.'
-              : '나만의 AI 캐릭터가 완성되었어요!');
-          });
+        const targetMode = aiCharMode;
+        readFileAsDataUrl(file).then(function (dataUrl) {
+          aiCharLastSheet = { dataUrl: dataUrl, mode: targetMode };
+          aiCharCutoutEnabled = true;
+          return applyUploadedCharacterSheet(dataUrl, targetMode, false);
         }).catch(function (err) {
-          showToast(err && err.message ? err.message : 'AI 캐릭터 생성에 실패했습니다.', true);
-          if (err && err.code === 'AUTH_REQUIRED') {
-            closeCharacterRoom();
-            openConnectModal();
-          }
-        }).finally(function () {
-          aiCharGenerating = false;
-          if (loadBox) loadBox.classList.remove('show');
+          showToast(err && err.message ? err.message : '이미지 파일 처리에 실패했습니다.', true);
         });
       });
     }
@@ -3188,6 +3395,7 @@
     if (clearCustomBtn) {
       clearCustomBtn.addEventListener('click', function () {
         if (!charModalDraft) return;
+        aiCharLastSheet = null;
         charModalDraft.customImages = { default: '', happy: '', steady: '', warn: '', danger: '' };
         charModalDraft.stageImages = { lv1: '', lv2: '', lv3: '', lv4: '' };
         revokeStudioLocalGlb();

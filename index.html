@@ -1638,9 +1638,9 @@
                 <div class="room-card-head">
                   <div>
                     <h2 class="room-card-title">사진으로 내 캐릭터 만들기</h2>
-                    <span class="room-card-sub">반려견·고양이·내 사진 1장으로 AI 피규어 생성</span>
+                    <span class="room-card-sub">제미나이(무료)로 만든 이미지를 올리면 자동 4등분·배경 제거</span>
                   </div>
-                  <span class="ai-char-badge">AI</span>
+                  <span class="ai-char-badge">무료</span>
                 </div>
 
                 <div class="ai-char-opt-row">
@@ -1660,30 +1660,53 @@
                   </div>
                 </div>
 
-                <label class="scan-drop-btn ai-char-upload-btn" for="aiCharPhotoInput">
-                  <div class="scan-drop-main">
-                    <span class="scan-drop-title">사진 선택해서 캐릭터 만들기</span>
-                    <span class="scan-drop-sub">배경은 자동 투명화되어 홈과 룸에 바로 올라가요</span>
+                <!-- Step 1: Copy prompt & open Gemini -->
+                <div class="ai-guide-step">
+                  <div class="ai-guide-step-head">
+                    <span class="ai-step-num">1</span>
+                    <span class="ai-step-title">프롬프트 복사 후 제미나이에 내 사진과 함께 보내기</span>
                   </div>
-                  <span class="scan-drop-pill">사진 선택</span>
-                  <input type="file" id="aiCharPhotoInput" accept="image/*" hidden>
-                </label>
+                  <div class="ai-prompt-actions">
+                    <button type="button" class="ai-prompt-copy-btn" id="aiCharCopyPromptBtn">프롬프트 복사</button>
+                    <a class="ai-gemini-link-btn" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">제미나이 열기 ↗</a>
+                  </div>
+                  <details class="ai-prompt-details">
+                    <summary>프롬프트 내용 보기</summary>
+                    <textarea class="ai-prompt-textarea" id="aiCharPromptPreview" rows="6" readonly aria-label="제미나이 프롬프트 미리보기"></textarea>
+                  </details>
+                </div>
+
+                <!-- Step 2: Upload generated sheet -> auto slice & background removal -->
+                <div class="ai-guide-step">
+                  <div class="ai-guide-step-head">
+                    <span class="ai-step-num">2</span>
+                    <span class="ai-step-title">제미나이에서 저장한 이미지 올리기</span>
+                  </div>
+                  <label class="scan-drop-btn ai-char-upload-btn" for="aiCharSheetInput">
+                    <div class="scan-drop-main">
+                      <span class="scan-drop-title" id="aiCharUploadTitle">완성된 2×2 시트 이미지 올리기</span>
+                      <span class="scan-drop-sub" id="aiCharUploadSub">올리면 자동으로 4가지 표정으로 자르고 배경을 투명화해요</span>
+                    </div>
+                    <span class="scan-drop-pill">이미지 선택</span>
+                    <input type="file" id="aiCharSheetInput" accept="image/*" hidden>
+                  </label>
+                </div>
 
                 <div class="scan-loading-box" id="aiCharLoading">
                   <span class="scan-spinner" aria-hidden="true"></span>
-                  <span id="aiCharLoadingText">AI가 사진 속 특징을 살려 3D 피규어를 빚고 있어요... (약 10~20초)</span>
+                  <span id="aiCharLoadingText">4가지 표정으로 자르고 배경을 투명하게 정리하는 중...</span>
                 </div>
 
                 <!-- Interactive 4-Mood Preview Strip (shown once custom mood images exist) -->
                 <div class="ai-mood-preview-wrap" id="aiCharMoodPreviewWrap" style="display:none;">
                   <div class="ai-mood-preview-head">
                     <span>재정 상태별 표정 미리보기</span>
-                    <span class="room-card-sub">탭하면 위 스테이지에 표시</span>
+                    <button type="button" class="mini-add-btn" id="aiCharToggleCutoutBtn" style="display:none;">배경 투명화: 켜짐</button>
                   </div>
                   <div class="ai-mood-grid" id="aiCharMoodGrid"></div>
                 </div>
 
-                <p class="ai-char-privacy">올린 사진은 캐릭터 생성에만 사용되며 서버에 보관되지 않아요.</p>
+                <p class="ai-char-privacy">이미지 자르기와 배경 투명화는 모두 내 기기 안에서 처리되며 서버로 전송되지 않아요.</p>
               </div>
 
               <div class="room-card">
