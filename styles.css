@@ -3306,6 +3306,12 @@ dialog.month-picker-dialog::backdrop {
   font-size: 12px;
   font-weight: 700;
   color: var(--ink);
+  flex-wrap: wrap;
+}
+.ai-mood-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .ai-mood-grid {
   display: grid;
