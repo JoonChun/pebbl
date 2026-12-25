@@ -1638,17 +1638,38 @@
                 <div class="room-card-head">
                   <div>
                     <h2 class="room-card-title">사진으로 내 캐릭터 만들기</h2>
-                    <span class="room-card-sub">제미나이(무료)로 만든 이미지를 올리면 자동 4등분·배경 제거</span>
+                    <span class="room-card-sub">제미나이로 만든 이미지를 자동 4등분·배경 제거</span>
                   </div>
                   <span class="ai-char-badge">무료</span>
                 </div>
 
-                <div class="ai-char-opt-row">
-                  <span class="ai-char-opt-label">스타일</span>
-                  <div class="ai-char-chips" id="aiCharStyleChips" role="group" aria-label="캐릭터 스타일 선택">
-                    <button type="button" class="chip-btn active" data-ai-style="ceramic" aria-pressed="true">세라믹 3D</button>
-                    <button type="button" class="chip-btn" data-ai-style="plush" aria-pressed="false">봉제 인형</button>
-                    <button type="button" class="chip-btn" data-ai-style="voxel" aria-pressed="false">복셀 픽셀</button>
+                <div class="ai-style-section">
+                  <div class="ai-style-section-head">
+                    <span class="ai-char-opt-label">스타일 선택 · 조약돌 예시</span>
+                    <span class="ai-style-hint">탭해서 스타일 고르기</span>
+                  </div>
+                  <div class="ai-style-grid" id="aiCharStyleChips" role="group" aria-label="캐릭터 스타일 선택">
+                    <button type="button" class="ai-style-card active" data-ai-style="ceramic" aria-pressed="true">
+                      <span class="ai-style-thumb">
+                        <img src="./assets/examples/pebble-ceramic.webp" alt="세라믹 3D 조약돌 예시" width="76" height="76" loading="lazy">
+                      </span>
+                      <span class="ai-style-name">세라믹 3D</span>
+                      <span class="ai-style-sub">무광 도자기</span>
+                    </button>
+                    <button type="button" class="ai-style-card" data-ai-style="plush" aria-pressed="false">
+                      <span class="ai-style-thumb">
+                        <img src="./assets/examples/pebble-plush.webp" alt="봉제 인형 조약돌 예시" width="76" height="76" loading="lazy">
+                      </span>
+                      <span class="ai-style-name">봉제 인형</span>
+                      <span class="ai-style-sub">보송 솜인형</span>
+                    </button>
+                    <button type="button" class="ai-style-card" data-ai-style="voxel" aria-pressed="false">
+                      <span class="ai-style-thumb">
+                        <img src="./assets/examples/pebble-voxel.webp" alt="복셀 픽셀 조약돌 예시" width="76" height="76" loading="lazy">
+                      </span>
+                      <span class="ai-style-name">복셀 픽셀</span>
+                      <span class="ai-style-sub">입체 큐브</span>
+                    </button>
                   </div>
                 </div>
 

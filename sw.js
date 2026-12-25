@@ -1,6 +1,6 @@
 // Network-First Service Worker so GitHub/Vercel updates reflect immediately on every device
-const CACHE_NAME = 'pebbl-pwa-v26';
-const SHELL_ASSETS = ['./', './index.html', './styles.css', './character.js', './parser.js', './api.js', './firebase-sync.js', './firebase-applet-config.json', './app.js', './manifest.json', './icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
+const CACHE_NAME = 'pebbl-pwa-v27';
+const SHELL_ASSETS = ['./', './index.html', './styles.css', './character.js', './parser.js', './api.js', './firebase-sync.js', './firebase-applet-config.json', './app.js', './manifest.json', './icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './assets/examples/pebble-ceramic.webp', './assets/examples/pebble-plush.webp', './assets/examples/pebble-voxel.webp'];
 
 self.addEventListener('install', function (event) {
   self.skipWaiting();

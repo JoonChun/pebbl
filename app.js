@@ -2597,10 +2597,20 @@
         return Math.sqrt(dr * dr + dg * dg + db * db);
       }
 
+      const bgBR = bgB - bgR;
+      const bgBG = bgB - bgG;
+      const bgHasTint = Math.max(Math.abs(bgB - bgR), Math.abs(bgB - bgG), Math.abs(bgR - bgG)) >= 10;
+
+      function chromaDiff(idx) {
+        const dr = d[idx], dg = d[idx + 1], db = d[idx + 2];
+        return Math.max(Math.abs((db - dr) - bgBR), Math.abs((db - dg) - bgBG));
+      }
+
       function trySeed(x, y) {
         const p = y * cw + x;
         if (visited[p]) return;
-        if (bgDist(p * 4) <= 38) {
+        const pIdx = p * 4;
+        if (bgDist(pIdx) <= 38 && (!bgHasTint || chromaDiff(pIdx) <= 16)) {
           visited[p] = 1;
           isBg[p] = 1;
           queue[qTail++] = p;
@@ -2634,7 +2644,8 @@
           const nr = d[nIdx], ng = d[nIdx + 1], nb = d[nIdx + 2];
           const drStep = nr - pr, dgStep = ng - pg, dbStep = nb - pb;
           const distStep = Math.sqrt(drStep * drStep + dgStep * dgStep + dbStep * dbStep);
-          let isBackground = distBg <= HARD_TOL || (distBg <= 46 && distStep <= STEP_TOL);
+          const chromaOk = !bgHasTint || chromaDiff(nIdx) <= 16;
+          let isBackground = chromaOk && (distBg <= HARD_TOL || (distBg <= 46 && distStep <= STEP_TOL));
 
           // In the floor zone (bottom 20%), also clean up faint cast shadows that preserve background tint
           if (!isBackground) {
