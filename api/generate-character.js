@@ -12,7 +12,7 @@ const path = require('path');
 const DEFAULT_IMAGE_MODEL = 'gemini-3.1-flash-image';
 const FALLBACK_IMAGE_MODELS = ['gemini-3.1-flash-image-preview', 'gemini-3.1-flash-lite-image'];
 const ALLOWED_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const ALLOWED_STYLES = new Set(['ceramic', 'clay', 'voxel']);
+const ALLOWED_STYLES = new Set(['ceramic', 'plush', 'clay', 'voxel']);
 const ALLOWED_MODES = new Set(['quad', 'single']);
 const MAX_BASE64_LEN = 4500000;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -67,6 +67,9 @@ async function verifyFirebaseIdToken(idToken) {
 }
 
 function getStylePrompt(style) {
+  if (style === 'plush') {
+    return 'adorable handcrafted Korean cotton and wool-felt plushie doll with soft fuzzy minky fabric texture, embroidered eyes and rosy blush stitches, plump pillowy limbs, miniature knit clothing, and NO metal keyring loop on top';
+  }
   if (style === 'clay') {
     return 'adorable handcrafted soft polymer clay stop-motion 3D figurine toy with smooth rounded edges, subtle tactile matte clay finish, and warm cozy Korean editorial aesthetics';
   }
